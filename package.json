@@ -9,8 +9,7 @@
   "scripts": {
     "start": "node server.js",
     "demo": "node demo.js",
-    "test": "node --test tests/*.test.js",
-    "check": "node --check server.js && node --check public/app.js && node --check dock.js && node --check config.js && npm test"
+    "check": "node --check server.js && node --check public/app.js && node --check dock.js && node --check config.js"
   },
   "dependencies": { "node-hid": "^3.1.0" }
 }

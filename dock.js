@@ -79,10 +79,6 @@ class Dock {
       Buffer.concat([Buffer.from('LIG\0\0'), Buffer.from([Math.max(0, Math.min(100, v | 0))])])
     )
   }
-  clear(key = 0xff) {
-    this._cmd(Buffer.concat([Buffer.from('CLE\0\0\0'), Buffer.from([key])]))
-  }
-
   setKey(key, jpeg) {
     jpeg = Buffer.from(jpeg)
     const len = Buffer.alloc(4)
@@ -121,4 +117,4 @@ class MockDock {
   close() {}
 }
 
-module.exports = { Dock, MockDock, KEY_MAP, PKT, PREFIX }
+module.exports = { Dock, MockDock }

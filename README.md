@@ -2,13 +2,13 @@
 
 **A private, local icon studio for the Kmart Anko 15-key Shortcut Dock (USB `0100:1008`).**
 
-*Deckify is an independent, unofficial companion project and is not affiliated with or endorsed by Kmart or Anko.*
+_Deckify is an independent, unofficial companion project and is not affiliated with or endorsed by Kmart or Anko._
 
 Deckify lets you customise the images displayed on the dock's 15 keys. It is **not** a shortcut/action programming tool: image customisation does not change what the physical keys do. The UI runs in your browser, while a local Node.js process talks to the dock using USB HID. No account or cloud connection is required.
 
 ## Getting started
 
-Requires **Node.js 20 or newer**. Use the latest stable LTS release. Windows is the primary target; macOS and Linux HID access will not been develoepd.
+Requires **Node.js 20 or newer**. Use the latest stable LTS release. Windows is the primary target; macOS and Linux HID access has not been developed.
 
 1. Connect the Anko Shortcut Dock to the computer.
 2. **Close the official Shortcut Dock software**, including its background/tray process. Only one program can open the HID interface at a time.
@@ -41,14 +41,14 @@ Want to try it **without a dock or any npm install**? Use `npm run demo` Demo mo
 
 ## Troubleshooting
 
-| Symptom | What to try |
-|---|---|
-| **Dock disconnected** | Check the USB cable, close the official software, and click **Reconnect**. |
-| **Port 4310 is occupied** | Close all Deckify process' or set `PORT=4311` in the terminal before launching. |
-| **Images sideways** | Change **Panel rotation** and then **Sync entire layout**. The default is 90°. |
-| **Hardware still shows identification numbers** | Reconnect, turn the switch off if it is on, or use **Sync entire layout**. |
-| **Preview and dock disagree** | Remember that preview edits do not automatically send. Run a full sync. |
-| **`node-hid` install fails** | Install an appropriate Node.js LTS version and the OS build/HID dependencies. Try `npm run demo` to verify the UI independently. |
+| Symptom                                         | What to try                                                                                                                      |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| **Dock disconnected**                           | Check the USB cable, close the official software, and click **Reconnect**.                                                       |
+| **Port 4310 is occupied**                       | Close other Deckify processes or set `PORT=4311` in the terminal before launching.                                               |
+| **Images sideways**                             | Change **Panel rotation** and then **Sync entire layout**. The default is 90°.                                                   |
+| **Hardware still shows identification numbers** | Reconnect, turn the switch off if it is on, or use **Sync entire layout**.                                                       |
+| **Preview and dock disagree**                   | Remember that preview edits do not automatically send. Run a full sync.                                                          |
+| **`node-hid` install fails**                    | Install an appropriate Node.js LTS version and the OS build/HID dependencies. Try `npm run demo` to verify the UI independently. |
 
 ## Privacy and publishing
 
@@ -59,4 +59,4 @@ Want to try it **without a dock or any npm install**? Use `npm run demo` Demo mo
 - Exported `.json` layouts may contain personal images. Treat those backups as private unless you deliberately share them.
 - This is a **locally hosted companion app, not a static website**. Hosting only `public/` on a web host will not provide USB access.
 
-See `PRIVACY.md`. Source code is under the MIT license.
+Source code is under the MIT license.

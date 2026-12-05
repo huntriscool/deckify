@@ -33,7 +33,7 @@ function normalizeConfig(input) {
     if (typeof value.flipV !== 'undefined' && typeof value.flipV !== 'boolean') throw new Error(`Invalid vertical flip for key ${id}`);
     keys[id] = { ...(image ? { image } : {}), ...(caption ? { caption } : {}), ...(value.flipH ? { flipH: true } : {}), ...(value.flipV ? { flipV: true } : {}), ...(background !== '#0d111b' ? { background } : {}), ...(fit !== 'cover' ? { fit } : {}) };
   }
-  // Old layout's numbering value intentionally disappears. Hardware mapping is fixed.
+  // Hardware key numbering is fixed, so layout data is not allowed to redefine it.
   return { rotation, brightness, keys };
 }
 
