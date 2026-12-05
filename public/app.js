@@ -31,7 +31,6 @@ const api = {
 let cfg = DEFAULT();
 let selected = 1;
 let connected = false;
-let identifyMode = false;
 let busy = false;
 let clipboard = null;
 let undoHistory = [];
@@ -47,6 +46,10 @@ const renderRevision = new Map();
 const asClone = (obj) => JSON.parse(JSON.stringify(obj));
 const keyCfg = (key) => cfg.keys[key] || {};
 const gridPosition = (key) => [ROWS - 1 - Math.floor((key - 1) / COLS), (key - 1) % COLS];
+const gridNumber = (key) => {
+  const [row, col] = gridPosition(key);
+  return row * COLS + col + 1;
+};
 const positionName = (key) => {
   const [row, col] = gridPosition(key);
   return `${['Top', 'Middle', 'Bottom'][row]} ${['left', 'second', 'centre', 'fourth', 'right'][col]}`;
@@ -69,17 +72,14 @@ function updateStatus() {
   updateActions();
 }
 function updateActions() {
-  const canSend = connected && !busy && !identifyMode;
+  const canSend = connected && !busy;
   $('applyKey').disabled = !canSend;
   $('syncAll').disabled = !canSend;
-  $('showNumbers').disabled = !connected || busy;
   $('reconnect').disabled = busy;
   for (const id of ['choose', 'clearKey', 'copyKey', 'caption', 'fit', 'background', 'flipH', 'flipV', 'rotation', 'brightness', 'exportLayout', 'importLayout']) $(id).disabled = busy;
   $('pasteKey').disabled = busy || !clipboard;
   $('undo').disabled = busy || undoHistory.length === 0;
-  $('syncTip').textContent = identifyMode
-    ? 'Key labels are on the dock. Turn the switch off to restore your entire layout.'
-    : 'Full sync sends every key shown in the preview, including blank keys, to your dock.';
+  $('syncTip').textContent = 'Full sync sends every key shown in the preview, including blank keys, to your dock.';
 }
 
 function markEdited(key) { pending.add(key); updateStatus(); scheduleSave(); }
@@ -202,22 +202,6 @@ async function toDockJpeg(upright, rotation) {
   if (!blob) throw new Error('Could not encode the icon.');
   return new Uint8Array(await blob.arrayBuffer());
 }
-function numberArt(key) {
-  const c = makeCanvas();
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#173e39';
-  ctx.fillRect(0, 0, ICON_SIZE, ICON_SIZE);
-  ctx.strokeStyle = '#6de3c0';
-  ctx.lineWidth = 3;
-  ctx.strokeRect(4, 4, ICON_SIZE - 8, ICON_SIZE - 8);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 60px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(String(key), ICON_SIZE / 2, ICON_SIZE / 2 + 4);
-  return c;
-}
-
 function buildGrid() {
   const grid = $('grid');
   grid.replaceChildren();
@@ -234,7 +218,7 @@ function buildGrid() {
     const canvas = makeCanvas();
     const number = document.createElement('span');
     number.className = 'num';
-    number.textContent = String(key);
+    number.textContent = String(gridNumber(key));
     const blank = document.createElement('span');
     blank.className = 'blank-mark';
     blank.textContent = '+';
@@ -284,7 +268,7 @@ function select(key) {
     tile.el.classList.toggle('selected', n === key);
     tile.el.setAttribute('aria-pressed', String(n === key));
   }
-  $('selTitle').textContent = `Key ${key}`;
+  $('selTitle').textContent = `Key ${gridNumber(key)}`;
   $('keyPosition').textContent = `${positionName(key)} · physical dock`; 
   const data = keyCfg(key);
   $('caption').value = data.caption || '';
@@ -325,19 +309,19 @@ function setBusy(active, title = '', detail = '') {
   $('busyBar').style.width = '0%';
   updateActions();
 }
-async function sendKeys(keys, numbered = false) {
+async function sendKeys(keys) {
   for (let i = 0; i < keys.length; i++) {
     const key = keys[i];
-    $('busyDetail').textContent = `${numbered ? 'Showing number on' : 'Updating'} key ${key} · ${i + 1} of ${keys.length}`;
-    const image = numbered ? numberArt(key) : await renderUpright(keyCfg(key));
+    $('busyDetail').textContent = `Updating key ${key} · ${i + 1} of ${keys.length}`;
+    const image = await renderUpright(keyCfg(key));
     const jpeg = await toDockJpeg(image, cfg.rotation);
     await api.setKey(key, jpeg);
-    if (!numbered) pending.delete(key);
+    pending.delete(key);
     $('busyBar').style.width = `${Math.round((i + 1) / keys.length * 100)}%`;
   }
 }
 async function sync(keys, label) {
-  if (!connected || busy || identifyMode) return;
+  if (!connected || busy) return;
   setBusy(true, label, 'Saving your layout…');
   try {
     await flushSave();
@@ -346,23 +330,6 @@ async function sync(keys, label) {
     notify(keys.length === 1 ? `Key ${keys[0]} updated on the dock.` : 'All 15 keys are synced to your dock.');
   } catch (error) {
     notify(`Transfer interrupted: ${error.message} — retry the sync.`, true);
-  } finally { setBusy(false); updateStatus(); }
-}
-async function toggleIdentify(checked) {
-  if (!connected || busy) { $('showNumbers').checked = identifyMode; return; }
-  setBusy(true, checked ? 'Showing key numbers…' : 'Restoring your icons…');
-  try {
-    await flushSave();
-    await sendKeys(ALL_KEYS, checked);
-    identifyMode = checked;
-    $('showNumbers').checked = checked;
-    updateStatus();
-    notify(checked ? 'Key numbers are showing. Turn the switch off to restore your icons.' : 'All your saved icons have been restored to the dock.');
-  } catch (error) {
-    // Some keys may have been overwritten. Keep ON available so OFF retries restoration.
-    identifyMode = true;
-    $('showNumbers').checked = true;
-    notify(`Key display partly updated: ${error.message}. Turn the switch off to restore your layout.`, true);
   } finally { setBusy(false); updateStatus(); }
 }
 function normalizeImport(raw) {
@@ -470,7 +437,6 @@ function wire() {
   });
   $('applyKey').addEventListener('click', () => sync([selected], `Updating key ${selected}…`));
   $('syncAll').addEventListener('click', () => sync(ALL_KEYS, 'Syncing your full layout…'));
-  $('showNumbers').addEventListener('change', (event) => toggleIdentify(event.target.checked));
   $('rotation').addEventListener('change', () => { cfg.rotation = Number($('rotation').value); ALL_KEYS.forEach((key) => pending.add(key)); updateStatus(); scheduleSave(); notify('Rotation updated. Sync the entire layout to apply it to the dock.'); });
   $('brightness').addEventListener('input', () => { $('briVal').textContent = `${$('brightness').value}%`; });
   $('brightness').addEventListener('change', async () => {

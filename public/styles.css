@@ -62,13 +62,10 @@ input[type="range"] {
 }
 
 .topbar {
-  height: 86px;
-  padding: 0 max(30px, calc((100vw - 1420px) / 2));
-  border-bottom: 1px solid #212a37;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background: #101722;
+  position: absolute;
+  z-index: 100;
+  top: 16px;
+  right: max(16px, calc((100vw - 1420px) / 2));
 }
 
 .brand {
@@ -156,16 +153,9 @@ input[type="range"] {
 
 .page {
   width: min(1420px, 100%);
-  padding: 44px 30px 70px;
+  padding: 78px 30px 70px;
   margin: 0 auto;
   flex: 1;
-}
-
-.page-heading {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  margin-bottom: 30px;
 }
 
 .eyebrow {
@@ -175,40 +165,6 @@ input[type="range"] {
   font-size: 10px;
 }
 
-.eyebrow-line {
-  display: inline-block;
-  width: 15px;
-  height: 2px;
-  background: var(--accent);
-  vertical-align: middle;
-  margin-right: 6px;
-}
-
-.page-heading h1 {
-  font-size: clamp(32px, 3.5vw, 47px);
-  line-height: 1.12;
-  letter-spacing: -0.055em;
-  margin: 13px 0 11px;
-  font-weight: 750;
-}
-
-.accent {
-  color: var(--accent);
-}
-
-.page-heading p {
-  color: var(--muted);
-  margin: 0;
-  font-size: 14px;
-}
-
-.version {
-  color: #677589;
-  letter-spacing: 0.14em;
-  font-size: 10px;
-  font-weight: 700;
-  padding-bottom: 5px;
-}
 
 .workspace {
   display: grid;
@@ -266,10 +222,10 @@ input[type="range"] {
 .dock-stage {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   flex-direction: column;
   flex: 1;
-  padding: 40px 4px 22px;
+  padding: 12px 4px 22px;
   min-height: 405px;
 }
 
@@ -277,7 +233,7 @@ input[type="range"] {
   font-size: 10px;
   letter-spacing: 0.2em;
   color: #7f8ea1;
-  margin-bottom: 19px;
+  margin-bottom: 14px;
   font-weight: 700;
 }
 
@@ -287,14 +243,15 @@ input[type="range"] {
   border-radius: 23px;
   padding: 18px 20px 14px;
   box-shadow: 0 16px 38px #0008, inset 0 1px 2px #fff2;
-  max-width: 100%;
+  width: min(100%, 620px);
 }
 
 .dock-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
-  width: min(100%, 480px);
+  width: min(100%, 560px);
+  margin-inline: auto;
   aspect-ratio: 5 / 3;
 }
 
@@ -336,7 +293,7 @@ input[type="range"] {
   top: 4px;
   left: 5px;
   padding: 1px 5px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 800;
   border-radius: 4px;
   background: #10131bdc;
@@ -360,14 +317,6 @@ input[type="range"] {
 .key.has-image .blank-mark,
 .key.has-label .blank-mark {
   display: none;
-}
-
-.dock-lip {
-  height: 4px;
-  background: #222c3a;
-  max-width: 92%;
-  margin: 16px auto 0;
-  border-radius: 10px;
 }
 
 .dock-base {
@@ -528,7 +477,7 @@ input[type="range"] {
 
 .field-pair {
   display: grid;
-  grid-template-columns: 1.25fr 1fr;
+  grid-template-columns: 1fr 1fr;
   gap: 12px;
 }
 
@@ -732,75 +681,6 @@ input[type="range"] {
   margin: 9px 0 0;
 }
 
-.identify-setting {
-  grid-column: 1 / -1;
-  border-top: 1px solid #303947;
-  padding-top: 20px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 30px;
-}
-
-.identify-setting p {
-  max-width: 460px;
-}
-
-.switch {
-  flex: none;
-  position: relative;
-  cursor: pointer;
-}
-
-.switch input {
-  position: absolute;
-  opacity: 0;
-  inset: 0;
-}
-
-.switch-track {
-  width: 49px;
-  height: 29px;
-  display: block;
-  border-radius: 20px;
-  background: #3f4b5e;
-  border: 1px solid #627085;
-  transition: background 0.2s;
-  position: relative;
-}
-
-.switch-track:before {
-  content: "";
-  width: 21px;
-  height: 21px;
-  position: absolute;
-  left: 3px;
-  top: 3px;
-  background: #e1e7f0;
-  border-radius: 50%;
-  transition: transform 0.2s;
-}
-
-.switch input:checked + .switch-track {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-.switch input:checked + .switch-track:before {
-  transform: translateX(19px);
-  background: #0e2f28;
-}
-
-.switch input:focus-visible + .switch-track {
-  outline: 2px solid var(--accent);
-  outline-offset: 3px;
-}
-
-.switch input:disabled + .switch-track {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
-
 .files-panel {
   display: flex;
   flex-direction: column;
@@ -825,59 +705,10 @@ input[type="range"] {
   padding-top: 15px;
   color: #8191a6;
   font-size: 11px;
-}
-
-.help {
-  border: 1px solid #293341;
-  border-radius: 12px;
-  color: #a6b4c6;
-  background: #121a24;
-  margin-top: 18px;
-}
-
-.help summary {
-  padding: 15px 20px;
-  cursor: pointer;
-  font-weight: 650;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  list-style: none;
-}
-
-.help summary::-webkit-details-marker {
-  display: none;
-}
-
-.help[open] .help-arrow {
-  transform: rotate(180deg);
-}
-
-.help > div {
-  padding: 0 22px 12px;
-  color: #9caabc;
-  line-height: 1.65;
-}
-
-.help p {
-  margin: 11px 0;
-}
-
-.help strong {
-  color: #dce5f2;
-}
-
-.footer {
-  min-height: 56px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 13px max(30px, calc((100vw - 1420px) / 2));
-  border-top: 1px solid #202a37;
-  color: #6e7d90;
-  font-size: 10px;
-  letter-spacing: 0.09em;
-  gap: 20px;
+  gap: 12px;
 }
 
 .toast {
@@ -991,14 +822,6 @@ input[type="range"] {
     gap: 25px;
   }
 
-  .dock-housing {
-    width: min(100%, 548px);
-  }
-
-  .dock-grid {
-    width: 100%;
-  }
-
   .dock-base {
     width: min(100%, 530px);
   }
@@ -1006,25 +829,12 @@ input[type="range"] {
 
 @media (max-width: 600px) {
   .page {
-    padding: 25px 16px 40px;
+    padding: 68px 16px 40px;
   }
 
   .topbar {
-    height: 74px;
-    padding: 0 16px;
-  }
-
-  .brand-caption {
-    font-size: 8px;
-  }
-
-  .brand strong {
-    font-size: 21px;
-  }
-
-  .brand-mark {
-    height: 35px;
-    width: 35px;
+    top: 10px;
+    right: 10px;
   }
 
   .topbar-actions {
@@ -1045,19 +855,6 @@ input[type="range"] {
     font-size: 11px;
   }
 
-  .page-heading {
-    margin-bottom: 24px;
-  }
-
-  .page-heading p {
-    font-size: 12px;
-    max-width: 370px;
-  }
-
-  .version {
-    display: none;
-  }
-
   .dock-panel,
   .editor-panel,
   .settings-panel,
@@ -1071,7 +868,7 @@ input[type="range"] {
 
   .dock-stage {
     min-height: unset;
-    padding: 36px 0 22px;
+    padding: 12px 0 18px;
   }
 
   .dock-housing {
@@ -1088,7 +885,7 @@ input[type="range"] {
   }
 
   .key .num {
-    font-size: 9px;
+    font-size: 11px;
     left: 2px;
     top: 2px;
   }
@@ -1122,18 +919,6 @@ input[type="range"] {
     grid-template-columns: 1fr;
   }
 
-  .identify-setting {
-    grid-column: auto;
-  }
-
-  .footer {
-    padding: 15px 16px;
-    font-size: 9px;
-  }
-
-  .brand-caption {
-    letter-spacing: 0.1em;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
