@@ -1,474 +1,560 @@
 'use strict';
 
 const $ = (id) => document.getElementById(id);
-const TOKEN = document.querySelector('meta[name="token"]').content;
 const COLS = 5;
-const ROWS = 3;
-const ICON_SIZE = 100;
-const ALL_KEYS = Array.from({ length: 15 }, (_, i) => i + 1);
+const ICON_SIZE = 100; // pixels on each physical key
 const DEFAULT_BG = '#0d111b';
-const DEFAULT = () => ({ rotation: 90, brightness: 60, keys: {} });
-const api = {
-  async request(url, options = {}) {
-    let response;
-    try { response = await fetch(url, { ...options, headers: { 'x-token': TOKEN, ...(options.headers || {}) } }); }
-    catch { throw new Error('Cannot reach the local Deckify server. Is it still open?'); }
-    let data;
-    try { data = await response.json(); } catch { throw new Error('The server returned an invalid response.'); }
-    if (!response.ok || data?.ok === false) throw new Error(data?.error || `Server error (${response.status})`);
-    return data;
-  },
-  post(url, body, binary = false) {
-    return api.request(url, { method: 'POST', headers: { 'Content-Type': binary ? 'image/jpeg' : 'application/json' }, body: binary ? body : JSON.stringify(body) });
-  },
-  getConfig() { return api.request('/api/config'); },
-  saveConfig(config) { return api.post('/api/config', config); },
-  connect() { return api.post('/api/connect', {}); },
-  brightness(value) { return api.post('/api/brightness', { value }); },
-  setKey(key, jpeg) { return api.post(`/api/key/${key}`, jpeg, true); },
+const UNSENT_STORE = 'deckify-unsent';
+// The dock numbers its keys from the bottom row up. People read from the top left,
+// so the interface shows positions 1-15 and only the dock sees hardware numbers.
+const ORDER = [11, 12, 13, 14, 15, 6, 7, 8, 9, 10, 1, 2, 3, 4, 5];
+const numberOf = (key) => ORDER.indexOf(key) + 1;
+const positionOf = (key) => {
+  const i = ORDER.indexOf(key);
+  return `${['Top', 'Middle', 'Bottom'][Math.floor(i / COLS)]} row, ${['1st', '2nd', '3rd', '4th', '5th'][i % COLS]} from left`;
 };
 
-let cfg = DEFAULT();
-let selected = 1;
+/* Server */
+
+const CLIENT = Math.random().toString(36).slice(2);
+let token = document.querySelector('meta[name="token"]').content;
+
+async function request(url, options = {}) {
+  let response;
+  try { response = await fetch(url, { ...options, headers: { 'x-token': token, 'x-client': CLIENT } }); }
+  catch { throw new Error('Deckify is not running. Start it again in the terminal.'); }
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `Server error ${response.status}`);
+  return data;
+}
+const post = (url, body) => request(url, { method: 'POST', body });
+
+/* State. `cfg` is never modified in place, so undo history can simply keep old versions. */
+
+let cfg = { rotation: 90, brightness: 60, keys: {} };
+let past = [];
+let future = [];
+let lastTag = '';
+let lastTagTime = 0;
+let selected = ORDER[0];
 let connected = false;
-let busy = false;
+let sending = false;
 let clipboard = null;
-let undoHistory = [];
-let saveTimeout = null;
-let saveRevision = 0;
-let saveChain = Promise.resolve();
-let toastTimeout;
-let lastEdit = { key: null, reason: null, time: 0 };
-const pending = new Set();
+const onDock = new Map(); // key -> what the dock last received, or null when unknown
+let demo = false;
+let remembered = []; // keys recorded as unsent, kept across restarts
+
+const FIELDS = ['image', 'caption', 'background', 'fit', 'flipH', 'flipV'];
+const sameKey = (a = {}, b = {}) => FIELDS.every((field) => a[field] === b[field]);
+const sameLayout = (a, b) => a.rotation === b.rotation && a.brightness === b.brightness && ORDER.every((key) => sameKey(a.keys[key], b.keys[key]));
+const isUnsent = (key) => {
+  const sent = onDock.get(key);
+  return !sent || sent.rotation !== cfg.rotation || !sameKey(sent.data, cfg.keys[key]);
+};
+const unsentKeys = () => ORDER.filter(isUnsent);
+
+function tidyKey(data) {
+  const out = {};
+  if (data.image) out.image = data.image;
+  if (data.caption) out.caption = data.caption;
+  if (data.background && data.background !== DEFAULT_BG) out.background = data.background;
+  if (data.fit === 'contain') out.fit = 'contain';
+  if (data.flipH) out.flipH = true;
+  if (data.flipV) out.flipV = true;
+  return out;
+}
+
+// Edits that share a tag in quick succession (typing, dragging a slider) undo as one step.
+function commit(next, tag = '') {
+  if (sameLayout(cfg, next)) return;
+  const now = Date.now();
+  if (!tag || tag !== lastTag || now - lastTagTime > 1000) {
+    past.push(cfg);
+    if (past.length > 100) past.shift();
+  }
+  lastTag = tag;
+  lastTagTime = now;
+  future = [];
+  show(next);
+  scheduleSave();
+}
+function editKeys(changes, tag) {
+  const keys = { ...cfg.keys };
+  for (const [key, data] of Object.entries(changes)) {
+    keys[key] = tidyKey(data);
+    if (sameKey(keys[key])) delete keys[key];
+  }
+  commit({ ...cfg, keys }, tag);
+}
+const editSelected = (patch, tag) => editKeys({ [selected]: { ...cfg.keys[selected], ...patch } }, tag && `${tag}:${selected}`);
+
+function travel(from, to) {
+  if (!from.length) return;
+  to.push(cfg);
+  lastTag = '';
+  show(from.pop());
+  scheduleSave();
+}
+const undo = () => travel(past, future);
+const redo = () => travel(future, past);
+
+/* Saving on this computer */
+
+let dirty = false;
+let saving = null;
+let saveTimer = 0;
+
+function setSaveStatus(text, failed = false) {
+  $('saveStatus').textContent = text;
+  $('saveStatus').classList.toggle('failed', failed);
+}
+function scheduleSave() {
+  dirty = true;
+  setSaveStatus('Saving…');
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => save().catch(() => {}), 300);
+}
+function save() {
+  clearTimeout(saveTimer);
+  if (!saving && dirty) saving = writeUntilClean().finally(() => { saving = null; });
+  return saving || Promise.resolve();
+}
+async function writeUntilClean() {
+  while (dirty) {
+    dirty = false;
+    try { await post('/api/config', JSON.stringify(cfg)); }
+    catch (error) {
+      dirty = true;
+      setSaveStatus('Not saved', true);
+      notify(`Your changes could not be saved. ${error.message}`, true);
+      throw error;
+    }
+  }
+  setSaveStatus('Saved');
+}
+
+/* Drawing icons */
+
+const images = new Map();
+function loadImage(src) {
+  if (!images.has(src)) {
+    const image = new Image();
+    image.src = src;
+    images.set(src, image.decode().then(() => image, () => null));
+    if (images.size > 60) images.delete(images.keys().next().value);
+  }
+  return images.get(src);
+}
+function makeCanvas(size) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = size;
+  return canvas;
+}
+function inkFor(background) {
+  const [r, g, b] = [1, 3, 5].map((i) => parseInt(background.slice(i, i + 2), 16));
+  return r * .299 + g * .587 + b * .114 > 150 ? '#000' : '#fff';
+}
+async function drawIcon(data = {}, size = ICON_SIZE) {
+  const image = data.image ? await loadImage(data.image) : null;
+  const canvas = makeCanvas(size);
+  const ctx = canvas.getContext('2d');
+  const background = data.background || DEFAULT_BG;
+  ctx.fillStyle = background;
+  ctx.fillRect(0, 0, size, size);
+  if (image) {
+    const scale = (data.fit === 'contain' ? Math.min : Math.max)(size / image.width, size / image.height);
+    const [w, h] = [image.width * scale, image.height * scale];
+    ctx.save();
+    ctx.imageSmoothingQuality = 'high';
+    ctx.translate(size / 2, size / 2);
+    ctx.scale(data.flipH ? -1 : 1, data.flipV ? -1 : 1);
+    ctx.drawImage(image, -w / 2, -h / 2, w, h);
+    ctx.restore();
+  }
+  const caption = (data.caption || '').trim();
+  if (caption) {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const setFont = (px) => { ctx.font = `600 ${px}px system-ui, sans-serif`; };
+    if (image) {
+      const band = Math.round(size * .27);
+      ctx.fillStyle = '#000b';
+      ctx.fillRect(0, size - band, size, band);
+      ctx.fillStyle = '#fff';
+      setFont(size * .15);
+      ctx.fillText(caption, size / 2, size - band / 2, size * .92);
+    } else {
+      // With no image the label is the icon: centre it, as large as fits.
+      setFont(size * .3);
+      setFont(Math.max(size * .13, size * .3 * Math.min(1, size * .86 / ctx.measureText(caption).width)));
+      ctx.fillStyle = inkFor(background);
+      ctx.fillText(caption, size / 2, size / 2, size * .92);
+    }
+  }
+  return canvas;
+}
+async function iconJpeg(data, rotation) {
+  const upright = await drawIcon(data);
+  const canvas = makeCanvas(ICON_SIZE);
+  const ctx = canvas.getContext('2d');
+  ctx.translate(ICON_SIZE / 2, ICON_SIZE / 2);
+  ctx.rotate(rotation * Math.PI / 180);
+  ctx.drawImage(upright, -ICON_SIZE / 2, -ICON_SIZE / 2);
+  const blob = await new Promise((resolve) => { canvas.toBlob(resolve, 'image/jpeg', .94); });
+  if (!blob) throw new Error('The icon could not be encoded.');
+  return blob;
+}
+async function fileToImage(file) {
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) throw new Error('That file is not a PNG, JPG or WebP image.');
+  if (file.size > 12 * 1024 * 1024) throw new Error('That image is over 12 MB. Choose a smaller one.');
+  const bitmap = await createImageBitmap(file).catch(() => { throw new Error('That image could not be opened. It may be damaged.'); });
+  const scale = Math.min(1, 420 / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+  canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return canvas.toDataURL('image/webp', .85); // browsers without WebP encoding return PNG
+}
+
+/* Interface */
+
 const tiles = new Map();
-const imgCache = new Map();
-const renderRevision = new Map();
-const asClone = (obj) => JSON.parse(JSON.stringify(obj));
-const keyCfg = (key) => cfg.keys[key] || {};
-const gridPosition = (key) => [ROWS - 1 - Math.floor((key - 1) / COLS), (key - 1) % COLS];
-const gridNumber = (key) => {
-  const [row, col] = gridPosition(key);
-  return row * COLS + col + 1;
-};
-const positionName = (key) => {
-  const [row, col] = gridPosition(key);
-  return `${['Top', 'Middle', 'Bottom'][row]} ${['left', 'second', 'centre', 'fourth', 'right'][col]}`;
-};
+let toastTimer = 0;
 
 function notify(message, error = false) {
   const toast = $('toast');
   toast.textContent = message;
   toast.classList.toggle('error', error);
   toast.hidden = false;
-  clearTimeout(toastTimeout);
-  toastTimeout = setTimeout(() => { toast.hidden = true; }, error ? 6800 : 3700);
-}
-function saveLabel(text) { $('saveStatus').textContent = text; }
-function updateStatus() {
-  $('pendingLabel').classList.toggle('needs-sync', pending.size > 0);
-  $('pendingLabel').lastChild.textContent = pending.size ? ` ${pending.size} key${pending.size === 1 ? '' : 's'} changed since last sync` : ' Changes are saved on this computer';
-  $('keyState').textContent = pending.has(selected) ? 'Not on dock yet' : 'Ready to edit';
-  $('keyState').classList.toggle('changed', pending.has(selected));
-  updateActions();
-}
-function updateActions() {
-  const canSend = connected && !busy;
-  $('applyKey').disabled = !canSend;
-  $('syncAll').disabled = !canSend;
-  $('reconnect').disabled = busy;
-  for (const id of ['choose', 'clearKey', 'copyKey', 'caption', 'fit', 'background', 'flipH', 'flipV', 'rotation', 'brightness', 'exportLayout', 'importLayout']) $(id).disabled = busy;
-  $('pasteKey').disabled = busy || !clipboard;
-  $('undo').disabled = busy || undoHistory.length === 0;
-  $('syncTip').textContent = 'Full sync sends every key shown in the preview, including blank keys, to your dock.';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, error ? 8000 : 3500);
 }
 
-function markEdited(key) { pending.add(key); updateStatus(); scheduleSave(); }
-function scheduleSave() {
-  const revision = ++saveRevision;
-  clearTimeout(saveTimeout);
-  saveLabel('Saving locally…');
-  saveTimeout = setTimeout(() => { saveTimeout = null; queuePersist(revision).catch(() => {}); }, 330);
+function show(next, redrawAll = false) {
+  const previous = cfg;
+  cfg = next;
+  for (const key of ORDER) if (redrawAll || !sameKey(previous.keys[key], cfg.keys[key])) drawTile(key);
+  showInspector();
+  showStatus();
 }
-function queuePersist(revision) {
-  const snapshot = asClone(cfg);
-  saveChain = saveChain.catch(() => {}).then(async () => {
-    await api.saveConfig(snapshot);
-    if (revision === saveRevision) saveLabel('✓ Saved on this computer');
-  }).catch((error) => {
-    saveLabel('⚠ Could not save changes');
-    notify(`Could not save layout: ${error.message}`, true);
-    throw error;
-  });
-  return saveChain;
-}
-async function flushSave() {
-  if (saveTimeout !== null) {
-    clearTimeout(saveTimeout);
-    saveTimeout = null;
-    await queuePersist(++saveRevision);
-  } else {
-    await saveChain;
-  }
-}
-function pushUndo(key, reason = 'edit') {
-  const now = Date.now();
-  if (!(reason === 'caption' && lastEdit.key === key && lastEdit.reason === 'caption' && now - lastEdit.time < 1200)) {
-    undoHistory.push({ key, previous: asClone(keyCfg(key)) });
-    if (undoHistory.length > 30) undoHistory.shift();
-  }
-  lastEdit = { key, reason, time: now };
-}
-function changeKey(key, next, reason = 'edit') {
-  const old = JSON.stringify(keyCfg(key));
-  if (old === JSON.stringify(next)) return;
-  pushUndo(key, reason);
-  cfg.keys[key] = next;
-  markEdited(key);
-  refreshTile(key);
-  if (key === selected) drawSelected();
-}
-
-function makeCanvas(size = ICON_SIZE) {
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  return canvas;
-}
-async function imageFor(src) {
-  if (!src) return null;
-  if (!imgCache.has(src)) {
-    const image = new Image();
-    image.src = src;
-    const promise = image.decode().then(() => image).catch(() => null);
-    imgCache.set(src, promise);
-    if (imgCache.size > 40) imgCache.delete(imgCache.keys().next().value);
-  }
-  return imgCache.get(src);
-}
-async function fileToIcon(file) {
-  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) throw new Error('Choose a PNG, JPG or WebP image.');
-  if (file.size > 12 * 1024 * 1024) throw new Error('That image is too large. Choose one under 12 MB.');
-  const bitmap = await createImageBitmap(file);
-  try {
-    if (!bitmap.width || !bitmap.height) throw new Error('That image could not be opened.');
-    const scale = Math.min(1, 420 / Math.max(bitmap.width, bitmap.height));
-    const width = Math.max(1, Math.round(bitmap.width * scale));
-    const height = Math.max(1, Math.round(bitmap.height * scale));
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    canvas.getContext('2d').drawImage(bitmap, 0, 0, width, height);
-    const webp = canvas.toDataURL('image/webp', .85);
-    const src = webp.startsWith('data:image/webp') ? webp : canvas.toDataURL('image/png');
-    if (src.length > 1_500_000) throw new Error('Compressed image is too large for a key.');
-    return src;
-  } finally { bitmap.close?.(); }
-}
-async function renderUpright(keyData, size = ICON_SIZE) {
-  const canvas = makeCanvas(size);
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = keyData.background || DEFAULT_BG;
-  ctx.fillRect(0, 0, size, size);
-  const image = await imageFor(keyData.image);
-  if (image) {
-    const scale = (keyData.fit === 'contain' ? Math.min : Math.max)(size / image.width, size / image.height);
-    const width = image.width * scale;
-    const height = image.height * scale;
-    ctx.save();
-    ctx.translate(size / 2, size / 2);
-    ctx.scale(keyData.flipH ? -1 : 1, keyData.flipV ? -1 : 1);
-    ctx.drawImage(image, -width / 2, -height / 2, width, height);
-    ctx.restore();
-  }
-  const caption = (keyData.caption || '').trim();
-  if (caption) {
-    const h = Math.round(size * .27);
-    ctx.fillStyle = '#000b';
-    ctx.fillRect(0, size - h, size, h);
-    ctx.fillStyle = '#fff';
-    ctx.font = `600 ${Math.round(size * .15)}px system-ui, sans-serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(caption, size / 2, size - h / 2, size - 10);
-  }
-  return canvas;
-}
-async function toDockJpeg(upright, rotation) {
-  const canvas = makeCanvas();
-  const ctx = canvas.getContext('2d');
-  ctx.translate(ICON_SIZE / 2, ICON_SIZE / 2);
-  ctx.rotate(rotation * Math.PI / 180);
-  ctx.drawImage(upright, -ICON_SIZE / 2, -ICON_SIZE / 2, ICON_SIZE, ICON_SIZE);
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', .94));
-  if (!blob) throw new Error('Could not encode the icon.');
-  return new Uint8Array(await blob.arrayBuffer());
-}
-function buildGrid() {
-  const grid = $('grid');
-  grid.replaceChildren();
-  tiles.clear();
-  for (const key of ALL_KEYS) {
-    const [r, c] = gridPosition(key);
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.className = 'key';
-    button.style.gridRow = String(r + 1);
-    button.style.gridColumn = String(c + 1);
-    button.title = `Key ${key} · ${positionName(key)}`;
-    button.setAttribute('aria-label', `Edit key ${key}, ${positionName(key)}`);
-    const canvas = makeCanvas();
-    const number = document.createElement('span');
-    number.className = 'num';
-    number.textContent = String(gridNumber(key));
-    const blank = document.createElement('span');
-    blank.className = 'blank-mark';
-    blank.textContent = '+';
-    blank.setAttribute('aria-hidden', 'true');
-    button.append(canvas, blank, number);
-    button.addEventListener('click', () => select(key));
-    button.addEventListener('dragover', (event) => { if (!busy) event.preventDefault(); });
-    button.addEventListener('drop', (event) => {
-      event.preventDefault();
-      if (busy) return;
-      select(key);
-      const file = [...event.dataTransfer.files].find((f) => f.type.startsWith('image/'));
-      if (file) uploadImage(file, key);
-    });
-    tiles.set(key, { el: button, canvas });
-    grid.append(button);
-    refreshTile(key);
-  }
-  select(selected);
-}
-async function refreshTile(key) {
+async function drawTile(key) {
   const tile = tiles.get(key);
-  if (!tile) return;
-  const v = (renderRevision.get(key) || 0) + 1;
-  renderRevision.set(key, v);
-  const data = keyCfg(key);
-  tile.el.classList.toggle('has-image', !!data.image);
-  tile.el.classList.toggle('has-label', !!data.caption);
-  const canvas = await renderUpright(data);
-  if (renderRevision.get(key) !== v) return;
-  const ctx = tile.canvas.getContext('2d');
-  ctx.clearRect(0, 0, ICON_SIZE, ICON_SIZE);
-  ctx.drawImage(canvas, 0, 0);
+  const data = cfg.keys[key];
+  const icon = await drawIcon(data, tile.canvas.width);
+  if (!sameKey(data, cfg.keys[key])) return; // a newer edit is already being drawn
+  tile.canvas.getContext('2d').drawImage(icon, 0, 0);
+  tile.el.classList.toggle('filled', !sameKey(data, {}));
 }
-let selectedRevision = 0;
-async function drawSelected() {
-  const v = ++selectedRevision;
-  const canvas = await renderUpright(keyCfg(selected), 160);
-  if (v !== selectedRevision) return;
-  const ctx = $('largePreview').getContext('2d');
-  ctx.clearRect(0, 0, 160, 160);
-  ctx.drawImage(canvas, 0, 0);
+function setValue(input, value) {
+  if (input.value !== value) input.value = value; // reassigning would move the text cursor
 }
-function select(key) {
-  selected = key;
-  for (const [n, tile] of tiles) {
-    tile.el.classList.toggle('selected', n === key);
-    tile.el.setAttribute('aria-pressed', String(n === key));
-  }
-  $('selTitle').textContent = `Key ${gridNumber(key)}`;
-  $('keyPosition').textContent = `${positionName(key)} · physical dock`; 
-  const data = keyCfg(key);
-  $('caption').value = data.caption || '';
-  $('captionCount').textContent = `${$('caption').value.length}/12`;
+function showInspector() {
+  const data = cfg.keys[selected] || {};
+  $('keyTitle').textContent = `Key ${numberOf(selected)}`;
+  $('keyPosition').textContent = positionOf(selected);
+  $('choose').textContent = data.image ? 'Replace image' : 'Choose image';
+  $('removeImage').disabled = !data.image;
+  $('imageOptions').disabled = !data.image;
+  document.querySelector(`[name="fit"][value="${data.fit || 'cover'}"]`).checked = true;
   $('flipH').checked = !!data.flipH;
   $('flipV').checked = !!data.flipV;
-  $('fit').value = data.fit || 'cover';
-  $('background').value = data.background || DEFAULT_BG;
-  $('backgroundValue').textContent = $('background').value.toUpperCase();
-  drawSelected();
-  updateStatus();
+  setValue($('caption'), data.caption || '');
+  setValue($('background'), data.background || DEFAULT_BG);
+  $('backgroundValue').textContent = data.background || 'Default';
+  $('clearKey').disabled = sameKey(data, {});
+  $('pasteKey').disabled = !clipboard;
+  setValue($('brightness'), String(cfg.brightness));
+  $('brightnessValue').textContent = `${cfg.brightness}%`;
+  setValue($('rotation'), String(cfg.rotation));
+  $('undo').disabled = !past.length;
+  $('redo').disabled = !future.length;
 }
-function currentEdited(reason = 'edit') {
-  const newData = { ...keyCfg(selected) };
-  newData.caption = $('caption').value;
-  newData.flipH = $('flipH').checked;
-  newData.flipV = $('flipV').checked;
-  newData.fit = $('fit').value;
-  newData.background = $('background').value;
-  $('captionCount').textContent = `${newData.caption.length}/12`;
-  $('backgroundValue').textContent = newData.background.toUpperCase();
-  changeKey(selected, newData, reason);
+function showStatus() {
+  const unsent = unsentKeys();
+  for (const [key, { el }] of tiles) {
+    const waiting = unsent.includes(key);
+    el.classList.toggle('unsent', waiting);
+    el.setAttribute('aria-checked', String(key === selected));
+    el.tabIndex = key === selected ? 0 : -1;
+    const label = cfg.keys[key]?.caption;
+    el.setAttribute('aria-label', `Key ${numberOf(key)}${label ? `, ${label}` : ''}${waiting ? ', not on dock yet' : ''}`);
+  }
+  const count = unsent.length === 1 ? '1 key' : `${unsent.length} keys`;
+  if (!sending) {
+    $('sendStatus').textContent = unsent.length ? `${count} not on the dock yet` : 'No unsent changes';
+    $('sendStatus').classList.toggle('unsent', unsent.length > 0);
+  }
+  $('sendChanges').textContent = unsent.length ? `Send ${count}` : 'Send changes';
+  $('sendChanges').disabled = !connected || sending || !unsent.length;
+  $('sendAll').disabled = !connected || sending;
+  // The demo shares this record with the real dock, so sending to the demo must not clear it.
+  remembered = demo ? [...new Set([...remembered, ...unsent])] : unsent;
+  try { localStorage.setItem(UNSENT_STORE, JSON.stringify(remembered)); } catch { /* storage is optional */ }
 }
-async function uploadImage(file, key = selected) {
-  try {
-    const image = await fileToIcon(file);
-    changeKey(key, { ...keyCfg(key), image });
-    if (selected === key) select(key);
-    notify(`Image added to key ${key}. Send it to the dock when ready.`);
-  } catch (error) { notify(error.message, true); }
+function select(key, focus = false) {
+  selected = key;
+  showInspector();
+  showStatus();
+  if (focus) tiles.get(key).el.focus();
 }
 
-function setBusy(active, title = '', detail = '') {
-  busy = active;
-  $('busyOverlay').hidden = !active;
-  $('busyTitle').textContent = title;
-  $('busyDetail').textContent = detail;
-  $('busyBar').style.width = '0%';
-  updateActions();
-}
-async function sendKeys(keys) {
-  for (let i = 0; i < keys.length; i++) {
-    const key = keys[i];
-    $('busyDetail').textContent = `Updating key ${key} · ${i + 1} of ${keys.length}`;
-    const image = await renderUpright(keyCfg(key));
-    const jpeg = await toDockJpeg(image, cfg.rotation);
-    await api.setKey(key, jpeg);
-    pending.delete(key);
-    $('busyBar').style.width = `${Math.round((i + 1) / keys.length * 100)}%`;
-  }
-}
-async function sync(keys, label) {
-  if (!connected || busy) return;
-  setBusy(true, label, 'Saving your layout…');
+async function addImage(file, key = selected) {
   try {
-    await flushSave();
-    await sendKeys(keys);
-    updateStatus();
-    notify(keys.length === 1 ? `Key ${keys[0]} updated on the dock.` : 'All 15 keys are synced to your dock.');
+    const image = await fileToImage(file);
+    editKeys({ [key]: { ...cfg.keys[key], image } });
+  } catch (error) { notify(error.message, true); }
+}
+const swapKeys = (a, b) => editKeys({ [a]: cfg.keys[b] || {}, [b]: cfg.keys[a] || {} });
+
+function copyKey() {
+  clipboard = cfg.keys[selected] || {};
+  showInspector();
+  notify(`Key ${numberOf(selected)} copied`);
+}
+function pasteKey() { if (clipboard) editKeys({ [selected]: clipboard }); }
+
+async function sendKeys(keys) {
+  if (!connected || sending || !keys.length) return;
+  sending = true;
+  const { keys: layout, rotation } = cfg; // edits made while sending stay marked as unsent
+  const status = $('sendStatus');
+  const progress = $('sendProgress');
+  status.classList.remove('unsent');
+  progress.value = 0;
+  progress.hidden = false;
+  try {
+    for (const [i, key] of keys.entries()) {
+      status.textContent = `Sending ${i + 1} of ${keys.length}…`;
+      await post(`/api/key/${key}`, await iconJpeg(layout[key], rotation));
+      onDock.set(key, { data: layout[key], rotation });
+      progress.value = (i + 1) / keys.length;
+      showStatus();
+    }
+    notify(keys.length === 1 ? `Key ${numberOf(keys[0])} is on the dock` : `${keys.length} keys are on the dock`);
   } catch (error) {
-    notify(`Transfer interrupted: ${error.message} — retry the sync.`, true);
-  } finally { setBusy(false); updateStatus(); }
-}
-function normalizeImport(raw) {
-  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Not a valid Deckify layout.');
-  const rotation = Number(raw.rotation ?? 90);
-  const brightness = Number(raw.brightness ?? 60);
-  if (![0, 90, 180, 270].includes(rotation) || !Number.isInteger(brightness) || brightness < 0 || brightness > 100) throw new Error('Invalid brightness or rotation settings.');
-  const entries = Object.entries(raw.keys || {});
-  if (entries.length > 15) throw new Error('A layout can contain at most 15 keys.');
-  const keys = {};
-  for (const [key, value] of entries) {
-    if (!/^(?:[1-9]|1[0-5])$/.test(key) || !value || typeof value !== 'object') throw new Error(`Invalid key: ${key}`);
-    if (value.image && (typeof value.image !== 'string' || value.image.length > 1_500_000 || !/^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(value.image))) throw new Error(`Unsupported image on key ${key}`);
-    if (value.caption != null && (typeof value.caption !== 'string' || value.caption.length > 12)) throw new Error(`Key ${key} label is too long.`);
-    if (value.fit && !['cover', 'contain'].includes(value.fit)) throw new Error(`Invalid fit on key ${key}`);
-    if (value.background && !/^#[a-f\d]{6}$/i.test(value.background)) throw new Error(`Invalid background on key ${key}`);
-    keys[key] = { ...value };
+    notify(`Sending stopped. ${error.message}`, true);
+  } finally {
+    sending = false;
+    progress.hidden = true;
+    showStatus();
   }
-  return { rotation, brightness, keys };
 }
+
 function exportLayout() {
-  const blob = new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' });
-  const href = URL.createObjectURL(blob);
+  const href = URL.createObjectURL(new Blob([JSON.stringify(cfg, null, 2)], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = href;
   link.download = `deckify-layout-${new Date().toISOString().slice(0, 10)}.json`;
-  document.body.append(link);
   link.click();
-  link.remove();
   setTimeout(() => URL.revokeObjectURL(href), 5000);
-  notify('Layout backup exported. Keep it somewhere safe.');
 }
 async function importLayout(file) {
-  if (file.size > 26_000_000) return notify('That layout file is too large.', true);
-  if (!confirm('Replace your current saved layout with this file? Export a backup first if needed.')) return;
   try {
-    const parsed = normalizeImport(JSON.parse(await file.text()));
-    await flushSave(); // do not let an earlier autosave overwrite the imported layout
-    await api.saveConfig(parsed);
-    ++saveRevision;
-    cfg = parsed;
-    undoHistory = [];
-    pending.clear();
-    ALL_KEYS.forEach((key) => pending.add(key));
-    imgCache.clear();
-    $('rotation').value = String(cfg.rotation);
-    $('brightness').value = cfg.brightness;
-    $('briVal').textContent = `${cfg.brightness}%`;
-    buildGrid();
-    updateStatus();
-    saveLabel('✓ Imported and saved locally');
-    if (connected) api.brightness(cfg.brightness).catch(() => {});
-    notify('Layout imported. Choose “Sync entire layout” to send it to the dock.');
-  } catch (error) { notify(`Could not import layout: ${error.message}`, true); }
+    let layout;
+    try { layout = JSON.parse(await file.text()); } catch { throw new Error('It is not a Deckify layout.'); }
+    if (!layout?.keys) throw new Error('It is not a Deckify layout.');
+    await save(); // an older autosave must not land after the import
+    const { config } = await post('/api/config', JSON.stringify(layout)); // the server validates it
+    commit(config);
+    notify('Layout imported. Undo brings back the previous one.');
+  } catch (error) { notify(`That file could not be imported. ${error.message}`, true); }
 }
-function handleDeviceStatus(data) {
-  connected = !!data.connected;
-  const chip = $('deviceChip');
-  chip.classList.toggle('connected', connected);
-  chip.classList.toggle('offline', !connected);
-  $('deviceText').textContent = connected ? (data.mock ? 'Demo dock connected' : 'Dock connected') : 'Dock disconnected';
-  chip.title = data.message || '';
-  updateActions();
-  if (connected) api.brightness(cfg.brightness).catch(() => {});
+
+/* Dock and server events */
+
+function setDevice(text, offline, detail = '') {
+  $('device').textContent = text;
+  $('device').classList.toggle('offline', offline);
+  $('device').title = detail;
 }
 function subscribe() {
-  const events = new EventSource(`/api/events?t=${encodeURIComponent(TOKEN)}`);
-  events.addEventListener('status', (event) => handleDeviceStatus(JSON.parse(event.data)));
+  const events = new EventSource(`/api/events?t=${token}`);
+  events.addEventListener('status', (event) => {
+    const status = JSON.parse(event.data);
+    connected = status.connected;
+    if (connected) setDevice(status.mock ? 'Demo dock' : 'Dock connected', false);
+    else setDevice(status.message, true);
+    showStatus();
+    if (dirty) save().catch(() => {});
+  });
   events.addEventListener('key', (event) => {
     const { key, state } = JSON.parse(event.data);
     if (!state || !tiles.has(key)) return;
-    select(key);
-    const tile = tiles.get(key).el;
-    tile.classList.add('pressed');
-    setTimeout(() => tile.classList.remove('pressed'), 260);
+    const { el } = tiles.get(key);
+    el.classList.add('pressed');
+    setTimeout(() => el.classList.remove('pressed'), 250);
+    if (document.activeElement !== $('caption')) select(key); // do not redirect typing to another key
+  });
+  events.addEventListener('layout', (event) => {
+    if (JSON.parse(event.data).from !== CLIENT && !dirty && !saving) loadLayout().catch(() => {});
   });
   events.onerror = () => {
     connected = false;
-    $('deviceChip').classList.remove('connected');
-    $('deviceChip').classList.add('offline');
-    $('deviceText').textContent = 'Server disconnected';
-    updateActions();
+    setDevice('Deckify is not running', true);
+    showStatus();
+    // A restarted server has a new token, which ends the stream for good.
+    if (events.readyState === EventSource.CLOSED) setTimeout(resume, 1500);
   };
 }
+async function resume() {
+  try {
+    const page = new DOMParser().parseFromString(await (await fetch('/')).text(), 'text/html');
+    token = page.querySelector('meta[name="token"]').content;
+    if (!dirty) await loadLayout();
+    subscribe();
+  } catch { setTimeout(resume, 1500); }
+}
+async function loadLayout() {
+  const { config } = await request('/api/config');
+  if (dirty || sameLayout(cfg, config)) return;
+  // Changed elsewhere (another tab): old undo steps no longer describe this layout.
+  past = [];
+  future = [];
+  show(config);
+}
+
+/* Setup */
+
+function buildDock() {
+  let dragged = null;
+  const pixels = Math.round(ICON_SIZE * Math.max(1, Math.min(3, devicePixelRatio)));
+  const clearDrag = () => { for (const { el } of tiles.values()) el.classList.remove('over', 'dragging'); };
+  for (const key of ORDER) {
+    const el = document.createElement('div');
+    const canvas = makeCanvas(pixels);
+    const number = document.createElement('span');
+    el.className = 'key';
+    el.draggable = true;
+    el.setAttribute('role', 'radio');
+    number.className = 'number';
+    number.textContent = numberOf(key);
+    el.append(canvas, number);
+    el.addEventListener('click', () => select(key));
+    el.addEventListener('dblclick', () => $('file').click());
+    el.addEventListener('dragstart', (event) => {
+      dragged = key;
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', `Key ${numberOf(key)}`);
+      event.dataTransfer.setDragImage(canvas, canvas.clientWidth / 2, canvas.clientHeight / 2);
+      el.classList.add('dragging');
+    });
+    el.addEventListener('dragend', () => { dragged = null; clearDrag(); });
+    el.addEventListener('dragover', (event) => { event.preventDefault(); if (dragged !== key) el.classList.add('over'); });
+    el.addEventListener('dragleave', () => el.classList.remove('over'));
+    el.addEventListener('drop', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      clearDrag();
+      const [file] = event.dataTransfer.files;
+      if (dragged === null && !file) return;
+      select(key, true);
+      if (dragged === null) addImage(file, key);
+      else if (dragged !== key) swapKeys(dragged, key);
+      dragged = null;
+    });
+    tiles.set(key, { el, canvas });
+    $('grid').append(el);
+  }
+  $('grid').addEventListener('keydown', (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); editKeys({ [selected]: {} }); return; }
+    if (event.key === 'Enter') { event.preventDefault(); $('file').click(); return; }
+    const i = ORDER.indexOf(selected);
+    const col = i % COLS;
+    const target = {
+      ArrowLeft: col > 0 && i - 1,
+      ArrowRight: col < COLS - 1 && i + 1,
+      ArrowUp: i >= COLS && i - COLS,
+      ArrowDown: i < ORDER.length - COLS && i + COLS,
+    }[event.key];
+    if (target === undefined) return;
+    event.preventDefault();
+    if (target === false) return;
+    if (event.shiftKey) swapKeys(selected, ORDER[target]);
+    select(ORDER[target], true);
+  });
+}
+function pickFile(input, action) {
+  input.addEventListener('change', () => {
+    const [file] = input.files;
+    input.value = ''; // so choosing the same file again still counts as a change
+    if (file) action(file);
+  });
+}
 function wire() {
-  $('choose').addEventListener('click', () => $('file').click());
-  $('file').addEventListener('change', async () => {
-    const file = $('file').files[0];
-    $('file').value = '';
-    if (file) await uploadImage(file);
-  });
-  $('clearKey').addEventListener('click', () => { changeKey(selected, {}); select(selected); notify(`Key ${selected} cleared in preview. Use Undo to restore it.`); });
-  for (const id of ['flipH', 'flipV', 'fit', 'background']) $(id).addEventListener('change', currentEdited);
-  $('caption').addEventListener('input', () => currentEdited('caption'));
-  $('copyKey').addEventListener('click', () => { clipboard = asClone(keyCfg(selected)); updateActions(); notify(`Key ${selected} copied. Select another key and choose Paste.`); });
-  $('pasteKey').addEventListener('click', () => { if (!clipboard) return; changeKey(selected, asClone(clipboard)); select(selected); notify(`Pasted settings onto key ${selected}.`); });
-  $('undo').addEventListener('click', () => {
-    const last = undoHistory.pop();
-    if (!last) return;
-    cfg.keys[last.key] = last.previous;
-    markEdited(last.key);
-    refreshTile(last.key);
-    if (selected === last.key) select(selected);
-    notify(`Last edit to key ${last.key} undone.`);
-  });
-  $('applyKey').addEventListener('click', () => sync([selected], `Updating key ${selected}…`));
-  $('syncAll').addEventListener('click', () => sync(ALL_KEYS, 'Syncing your full layout…'));
-  $('rotation').addEventListener('change', () => { cfg.rotation = Number($('rotation').value); ALL_KEYS.forEach((key) => pending.add(key)); updateStatus(); scheduleSave(); notify('Rotation updated. Sync the entire layout to apply it to the dock.'); });
-  $('brightness').addEventListener('input', () => { $('briVal').textContent = `${$('brightness').value}%`; });
-  $('brightness').addEventListener('change', async () => {
-    cfg.brightness = Number($('brightness').value);
-    scheduleSave();
-    if (connected) {
-      try { await api.brightness(cfg.brightness); }
-      catch (error) { notify(error.message, true); }
-    }
-  });
-  $('reconnect').addEventListener('click', async () => {
-    $('reconnect').disabled = true;
-    try { await api.connect(); notify('Dock connected.'); }
-    catch (error) { notify(`Could not connect: ${error.message}`, true); }
-    finally { updateActions(); }
-  });
-  $('exportLayout').addEventListener('click', exportLayout);
+  $('undo').addEventListener('click', undo);
+  $('redo').addEventListener('click', redo);
   $('importLayout').addEventListener('click', () => $('importFile').click());
-  $('importFile').addEventListener('change', async () => { const file = $('importFile').files[0]; $('importFile').value = ''; if (file) await importLayout(file); });
-  $('largePreview').addEventListener('dragover', (event) => { if (!busy) event.preventDefault(); });
-  $('largePreview').addEventListener('drop', (event) => { event.preventDefault(); if (!busy && event.dataTransfer.files[0]) uploadImage(event.dataTransfer.files[0]); });
+  $('exportLayout').addEventListener('click', exportLayout);
+  pickFile($('importFile'), importLayout);
+  $('choose').addEventListener('click', () => $('file').click());
+  pickFile($('file'), (file) => addImage(file));
+  $('removeImage').addEventListener('click', () => editSelected({ image: '', fit: '', flipH: false, flipV: false }));
+  for (const radio of document.getElementsByName('fit')) radio.addEventListener('change', () => editSelected({ fit: radio.value }));
+  $('flipH').addEventListener('change', () => editSelected({ flipH: $('flipH').checked }));
+  $('flipV').addEventListener('change', () => editSelected({ flipV: $('flipV').checked }));
+  $('caption').addEventListener('input', () => editSelected({ caption: $('caption').value }, 'caption'));
+  $('background').addEventListener('input', () => editSelected({ background: $('background').value }, 'background'));
+  $('brightness').addEventListener('input', () => commit({ ...cfg, brightness: Number($('brightness').value) }, 'brightness'));
+  $('rotation').addEventListener('change', () => commit({ ...cfg, rotation: Number($('rotation').value) }));
+  $('copyKey').addEventListener('click', () => { copyKey(); navigator.clipboard?.writeText(`Deckify key ${numberOf(selected)}`).catch(() => {}); });
+  $('pasteKey').addEventListener('click', pasteKey);
+  $('clearKey').addEventListener('click', () => editKeys({ [selected]: {} }));
+  $('sendChanges').addEventListener('click', () => sendKeys(unsentKeys()));
+  $('sendAll').addEventListener('click', () => sendKeys(ORDER));
+
+  document.addEventListener('keydown', (event) => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    const name = event.key.toLowerCase();
+    if (name === 'z') { event.preventDefault(); (event.shiftKey ? redo : undo)(); }
+    if (name === 'y') { event.preventDefault(); redo(); }
+  });
+  const inText = () => document.activeElement === $('caption');
+  document.addEventListener('copy', (event) => {
+    if (inText() || !getSelection().isCollapsed) return;
+    event.preventDefault();
+    event.clipboardData.setData('text/plain', `Deckify key ${numberOf(selected)}`); // replaces any older copied image
+    copyKey();
+  });
+  document.addEventListener('paste', (event) => {
+    const file = [...event.clipboardData.files].find((item) => item.type.startsWith('image/'));
+    if (file) { event.preventDefault(); addImage(file); }
+    else if (!inText()) pasteKey();
+  });
+  // A near miss must not make the browser open the image and leave the app.
+  document.addEventListener('dragover', (event) => event.preventDefault());
+  document.addEventListener('drop', (event) => {
+    event.preventDefault();
+    const [file] = event.dataTransfer.files;
+    if (file) addImage(file);
+  });
+  addEventListener('beforeunload', (event) => { if (dirty || saving || sending) event.preventDefault(); });
 }
 async function init() {
-  try { cfg = normalizeImport(await api.getConfig()); }
-  catch (error) { notify(`Layout could not be loaded: ${error.message}. Check the saved file before editing.`, true); saveLabel('⚠ Layout not loaded'); return; }
-  $('rotation').value = String(cfg.rotation);
-  $('brightness').value = String(cfg.brightness);
-  $('briVal').textContent = `${cfg.brightness}%`;
+  buildDock();
+  let stored = null;
+  try { stored = JSON.parse(localStorage.getItem(UNSENT_STORE)); } catch { /* storage is optional */ }
+  let warning;
+  try {
+    const loaded = await request('/api/config');
+    warning = loaded.warning;
+    demo = loaded.mock;
+    // With no record, there is no telling whether the dock has these icons.
+    remembered = Array.isArray(stored) ? stored : Object.keys(loaded.config.keys).map(Number);
+    for (const key of ORDER) onDock.set(key, remembered.includes(key) ? null : { data: loaded.config.keys[key], rotation: loaded.config.rotation });
+    show(loaded.config, true);
+  } catch (error) {
+    // The page stays inert: editing now would overwrite a layout that exists but could not be read.
+    setSaveStatus('Layout not loaded', true);
+    document.body.classList.add('unavailable');
+    notify(`Your layout could not be loaded. ${error.message}`, true);
+    return;
+  }
   wire();
-  buildGrid();
-  updateStatus();
-  saveLabel('✓ Saved on this computer');
+  for (const el of document.querySelectorAll('[inert]')) el.inert = false;
+  setSaveStatus('Saved');
+  if (warning) notify(warning, true);
   subscribe();
 }
 init();

@@ -25,7 +25,11 @@ const KEY_MAP = {
 }
 
 function loadHID() {
-  return require('node-hid')
+  try {
+    return require('node-hid')
+  } catch (error) {
+    throw new Error('The USB driver (node-hid) could not be loaded. Run "npm install", then start Deckify again.', { cause: error })
+  }
 }
 
 class Dock {
@@ -35,7 +39,7 @@ class Dock {
     const infos = HID.devices(VID, PID).filter((d) => d.usagePage >= 0xff00)
     if (!infos.length) {
       throw new Error(
-        'Dock not found (0100:1008). Is it plugged in, and is the official app closed?'
+        'Dock not found. Check the USB cable and close the official Shortcut Dock software.'
       )
     }
     this.dev = new HID.HID(infos[0].path)
@@ -48,7 +52,12 @@ class Dock {
       }
     })
     this.dev.on('error', (e) => this.errorHandlers.forEach((h) => h(e)))
-    this.wake()
+    try {
+      this.wake()
+    } catch (error) {
+      this.close() // do not leak the handle, or the next attempt cannot open it
+      throw error
+    }
   }
 
   onKey(h) {

@@ -8,7 +8,7 @@ Deckify lets you customise the images displayed on the dock's 15 keys. It is **n
 
 ## Getting started
 
-Requires **Node.js 20 or newer**. Use the latest stable LTS release. Windows is the primary target; macOS and Linux HID access has not been developed.
+Requires **Node.js 20 or newer**. Use the latest stable LTS release. Windows is the primary target; USB access on macOS and Linux is untested.
 
 1. Connect the Anko Shortcut Dock to the computer.
 2. **Close the official Shortcut Dock software**, including its background/tray process. Only one program can open the HID interface at a time.
@@ -22,33 +22,45 @@ npm start
 
 5. The UI opens at **http://localhost:4310**. Leave the terminal window open while using Deckify.
 
-Want to try it **without a dock or any npm install**? Use `npm run demo` Demo mode sends images to an in-process mock dock rather than physical hardware.
+Want to try it **without a dock or any npm install**? Run `npm run demo`, which sends icons to a pretend dock.
 
-## Main features
+![Deckify showing a dock layout beside the key editor](docs/screenshot.png)
 
-- **Accurate 5 × 3 dock preview** in the dock's fixed native key order (top row 11–15; centre 6–10; bottom 1–5). Pressing a physical dock key selects it in the editor.
-- **Key editor:** add PNG/JPG/WebP images by browsing or drag/drop, choose fill-or-fit, set background colour, add a label of up to 12 characters, and flip the image horizontally or vertically.
-- **Copy / paste / undo:** quickly duplicate designs across keys and recover edits.
-- **Save locally automatically:** preview edits save to `dock_layout.json`, and an on-screen indicator shows changes that have not been synced to the hardware this session.
-- **Update this key:** sends only the selected key's design to the dock.
-- **Sync entire layout:** sends **all 15** icons as shown, including blank keys. Use for initial setup, switching layouts, or restoring the dock.
-- **Show key numbers on dock:** ON temporarily sends large identification numbers to each key; OFF sends the complete saved layout back. The switch never rewrites your saved icons.
-- **Rotation correction and brightness** controls.
-- **Import/export** portable `.json` layout backups, including embedded images.
-- **Connection status, transfer progress, recoverable errors, responsive UI, and local security safeguards.**
+## Using Deckify
 
-> **Important:** Saving an icon in the browser does not update the physical dock automatically. Click **Update this key on dock** for a single key, or **Sync entire layout** to replace all 15 keys. A new session cannot know what is already on the dock; sync if the hardware and previews differ.
+Keys are numbered 1 to 15 from the top left, matching how you look at the dock. Select a key on screen, or press it on the dock.
+
+- **Add an image** (PNG, JPG or WebP) by choosing, dropping or pasting it. Fill the key or fit the whole image, and flip it if needed.
+- **Add a label** of up to 12 characters. With an image it sits along the bottom; without one it fills the key.
+- **Rearrange keys** by dragging one onto another to swap them.
+- **Undo and redo** every change, including imports and dock settings.
+- **Import and export** layouts as `.json` files, with images included.
+
+Edits save on this computer automatically, but the dock changes only when you send them. An **amber dot** marks each key that is not on the dock yet. **Send changes** sends just those keys. **Send all 15** sends everything, including blank keys; use it the first time, or whenever the dock and the preview disagree.
+
+| Shortcut | Action |
+| --- | --- |
+| Arrow keys | Move between keys |
+| Shift + arrow keys | Swap with the neighbouring key |
+| Enter or double-click | Choose an image |
+| Delete | Clear the key |
+| Ctrl/Cmd + C, V | Copy and paste a key |
+| Ctrl/Cmd + Z, Ctrl/Cmd + Shift + Z | Undo, redo |
 
 ## Troubleshooting
 
-| Symptom                                         | What to try                                                                                                                      |
-| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| **Dock disconnected**                           | Check the USB cable, close the official software, and click **Reconnect**.                                                       |
-| **Port 4310 is occupied**                       | Close other Deckify processes or set `PORT=4311` in the terminal before launching.                                               |
-| **Images sideways**                             | Change **Panel rotation** and then **Sync entire layout**. The default is 90°.                                                   |
-| **Hardware still shows identification numbers** | Reconnect, turn the switch off if it is on, or use **Sync entire layout**.                                                       |
-| **Preview and dock disagree**                   | Remember that preview edits do not automatically send. Run a full sync.                                                          |
-| **`node-hid` install fails**                    | Install an appropriate Node.js LTS version and the OS build/HID dependencies. Try `npm run demo` to verify the UI independently. |
+| Symptom | What to try |
+| --- | --- |
+| **Dock not found** | Check the USB cable and close the official software. Deckify reconnects by itself within a few seconds. |
+| **Port 4310 is in use** | Close the other Deckify window, or set `PORT=4311` before launching. |
+| **Icons look sideways** | Change **Icon rotation**, then send. The default is 90°. |
+| **Dock and preview disagree** | Choose **Send all 15**. |
+| **Your saved layout could not be read** | Deckify starts empty and keeps the damaged file beside the original as `dock_layout.damaged-….json`. |
+| **The USB driver could not be loaded** | Run `npm install` with a current Node.js LTS version. `npm run demo` works without it. |
+
+## Development
+
+`npm test` runs the tests, which use a simulated USB device. `npm run check` checks syntax. The only dependency is `node-hid`.
 
 ## Privacy and publishing
 
