@@ -36,7 +36,7 @@ Keys are numbered 1 to 15 from the top left, matching how you look at the dock. 
 - **Undo and redo** every change, including imports and dock settings.
 - **Import and export** layouts as `.json` files, with images included.
 
-Edits save on this computer automatically, but the dock changes only when you send them. An **amber dot** marks each key that is not on the dock yet. **Send changes** sends just those keys. **Send all 15** sends everything, including blank keys; use it the first time, or whenever the dock and the preview disagree.
+When the dock connects, Deckify clears its built-in picture and sends your saved layout. After that, edits save on this computer automatically, but the dock changes only when you send them. An **amber dot** marks each key that is not on the dock yet. **Send changes** sends just those keys. **Send all 15** sends everything, including blank keys; use it whenever the dock and the preview disagree.
 
 | Shortcut | Action |
 | --- | --- |

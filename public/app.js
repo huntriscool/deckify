@@ -2,7 +2,7 @@
 
 const $ = (id) => document.getElementById(id);
 const COLS = 5;
-const ICON_SIZE = 100; // pixels on each physical key
+const ICON_SIZE = 112; // pixels on each physical key
 const DEFAULT_BG = '#0d111b';
 const UNSENT_STORE = 'deckify-unsent';
 // The dock numbers its keys from the bottom row up. People read from the top left,
@@ -41,8 +41,6 @@ let connected = false;
 let sending = false;
 let clipboard = null;
 const onDock = new Map(); // key -> what the dock last received, or null when unknown
-let demo = false;
-let remembered = []; // keys recorded as unsent, kept across restarts
 
 const FIELDS = ['image', 'caption', 'background', 'fit', 'flipH', 'flipV'];
 const sameKey = (a = {}, b = {}) => FIELDS.every((field) => a[field] === b[field]);
@@ -288,9 +286,7 @@ function showStatus() {
   $('sendChanges').textContent = unsent.length ? `Send ${count}` : 'Send changes';
   $('sendChanges').disabled = !connected || sending || !unsent.length;
   $('sendAll').disabled = !connected || sending;
-  // The demo shares this record with the real dock, so sending to the demo must not clear it.
-  remembered = demo ? [...new Set([...remembered, ...unsent])] : unsent;
-  try { localStorage.setItem(UNSENT_STORE, JSON.stringify(remembered)); } catch { /* storage is optional */ }
+  try { localStorage.setItem(UNSENT_STORE, JSON.stringify(unsent)); } catch { /* storage is optional */ }
 }
 function select(key, focus = false) {
   selected = key;
@@ -375,8 +371,10 @@ function subscribe() {
     connected = status.connected;
     if (connected) setDevice(status.mock ? 'Demo dock' : 'Dock connected', false);
     else setDevice(status.message, true);
+    if (connected && status.blank) for (const key of ORDER) onDock.set(key, null);
     showStatus();
     if (dirty) save().catch(() => {});
+    if (status.blank) sendKeys(ORDER); // the dock was just connected and cleared
   });
   events.addEventListener('key', (event) => {
     const { key, state } = JSON.parse(event.data);
@@ -539,10 +537,9 @@ async function init() {
   try {
     const loaded = await request('/api/config');
     warning = loaded.warning;
-    demo = loaded.mock;
     // With no record, there is no telling whether the dock has these icons.
-    remembered = Array.isArray(stored) ? stored : Object.keys(loaded.config.keys).map(Number);
-    for (const key of ORDER) onDock.set(key, remembered.includes(key) ? null : { data: loaded.config.keys[key], rotation: loaded.config.rotation });
+    const unsent = Array.isArray(stored) ? stored : Object.keys(loaded.config.keys).map(Number);
+    for (const key of ORDER) onDock.set(key, unsent.includes(key) ? null : { data: loaded.config.keys[key], rotation: loaded.config.rotation });
     show(loaded.config, true);
   } catch (error) {
     // The page stays inert: editing now would overwrite a layout that exists but could not be read.

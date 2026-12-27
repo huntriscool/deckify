@@ -52,12 +52,6 @@ class Dock {
       }
     })
     this.dev.on('error', (e) => this.errorHandlers.forEach((h) => h(e)))
-    try {
-      this.wake()
-    } catch (error) {
-      this.close() // do not leak the handle, or the next attempt cannot open it
-      throw error
-    }
   }
 
   onKey(h) {
@@ -77,8 +71,16 @@ class Dock {
     this._write(Buffer.concat([PREFIX, Buffer.from(body)]))
   }
 
-  wake() {
+  // Same order as the manufacturer's SDK. Without the clear, the dock keeps
+  // showing its built-in picture over anything sent to the keys.
+  start(brightness) {
     this._cmd('DIS\0\0')
+    this.brightness(brightness)
+    this._cmd(Buffer.from('CLE\0\0\0\xff', 'latin1'))
+    this.refresh()
+  }
+  keepAlive() {
+    this._cmd('CONNECT')
   }
   refresh() {
     this._cmd('STP\0\0')
@@ -116,7 +118,10 @@ class MockDock {
     this.keyHandlers.push(h)
   }
   onError() {}
-  wake() {}
+  start(v) {
+    this.brightness(v)
+  }
+  keepAlive() {}
   brightness(v) {
     console.log('[mock] brightness', v)
   }

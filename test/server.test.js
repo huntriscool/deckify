@@ -26,11 +26,11 @@ function fakeUsb() {
   return usb;
 }
 
-async function launch(t, usb = fakeUsb(), layout) {
+async function launch(t, usb = fakeUsb(), layout, keepAliveMs) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'deckify-'));
   const configPath = path.join(dir, 'layout.json');
   if (layout) fs.writeFileSync(configPath, layout);
-  const app = createDeckify({ configPath, openDock: () => new Dock(usb.HID), retryMs: 20 });
+  const app = createDeckify({ configPath, openDock: () => new Dock(usb.HID), retryMs: 20, keepAliveMs });
   const port = await app.start(0);
   let stopped = false;
   const stop = () => { if (!stopped) { stopped = true; return app.stop(); } return undefined; };
@@ -121,6 +121,31 @@ test('the dock reconnects by itself after being unplugged', async (t) => {
   usb.failWrites = false;
   await until(/"connected":true/);
   assert.equal((await call('/api/key/1', JPEG)).status, 200);
+});
+
+test('connecting clears the built-in picture before any icon is sent', async (t) => {
+  const { usb } = await launch(t, fakeUsb(), JSON.stringify({ brightness: 40 }));
+  assert.deepEqual(usb.commands().slice(0, 4), ['DIS', 'LIG', 'CLE', 'STP']);
+  assert.equal(usb.writes[1][11], 40);
+  assert.deepEqual([...usb.writes[2].subarray(1, 14)], [0x43, 0x52, 0x54, 0, 0, 0x43, 0x4c, 0x45, 0, 0, 0, 0xff, 0]);
+});
+
+test('a newly connected dock asks for the layout until an icon arrives', async (t) => {
+  const { call, events } = await launch(t);
+  await (await events())(/"connected":true,"blank":true/);
+  await call('/api/key/1', JPEG);
+  await (await events())(/"connected":true,"blank":false/);
+});
+
+test('the dock is kept awake, and an unplug is noticed without sending', async (t) => {
+  const { events, usb } = await launch(t, fakeUsb(), undefined, 20);
+  const until = await events();
+  await until(/"connected":true/);
+  await sleep(80);
+  assert.ok(usb.writes.some((w) => w.toString('latin1', 1, 13) === 'CRT\0\0CONNECT'));
+  usb.present = false;
+  usb.failWrites = true;
+  await until(/"connected":false/);
 });
 
 test('failed connection attempts do not leak USB handles', async (t) => {

@@ -10,6 +10,7 @@ const { loadConfig, writeConfig } = require('./config');
 
 const HOST = '127.0.0.1';
 const RETRY_MS = 2500;
+const KEEP_ALIVE_MS = 10000; // the interval the manufacturer's SDK uses
 const PUB = path.join(__dirname, 'public');
 const STATIC = {
   '/app.js': 'text/javascript; charset=utf-8',
@@ -48,14 +49,15 @@ function send(res, code, type, body) {
 }
 const json = (res, code, obj) => send(res, code, 'application/json; charset=utf-8', JSON.stringify(obj));
 
-function createDeckify({ configPath, mock = false, openDock = () => (mock ? new MockDock() : new Dock()), retryMs = RETRY_MS }) {
+function createDeckify({ configPath, mock = false, openDock = () => (mock ? new MockDock() : new Dock()), retryMs = RETRY_MS, keepAliveMs = KEEP_ALIVE_MS }) {
   const token = crypto.randomBytes(24).toString('hex');
   const clients = new Set();
   let dock = null;
-  let brightness = null;
+  let brightness = 60;
   let warning = '';
-  let status = { connected: false, mock, message: 'Looking for the dock…' };
-  let retryTimer = null;
+  // `blank` means the dock was cleared on connecting and still needs the layout.
+  let status = { connected: false, blank: false, mock, message: 'Looking for the dock…' };
+  let timers = [];
 
   function broadcast(event, data) {
     const message = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
@@ -63,7 +65,7 @@ function createDeckify({ configPath, mock = false, openDock = () => (mock ? new 
   }
   function setStatus(connected, message = '') {
     if (status.connected === connected && status.message === message) return;
-    status = { connected, mock, message };
+    status = { connected, blank: connected, mock, message };
     broadcast('status', status);
   }
   function loseDock(error) {
@@ -88,13 +90,17 @@ function createDeckify({ configPath, mock = false, openDock = () => (mock ? new 
       device.onKey((key, state) => { if (dock === device) broadcast('key', { key, state }); });
       device.onError((error) => { if (dock === device) loseDock(error); });
       dock = device;
-      if (brightness !== null) device.brightness(brightness);
+      device.start(brightness);
       setStatus(true);
     } catch (error) {
       if (dock) dock.close();
       dock = null;
       setStatus(false, error.message);
     }
+  }
+
+  function keepAlive() {
+    if (dock) try { withDock((device) => device.keepAlive()); } catch { /* reported through the status */ }
   }
 
   function readLayout() {
@@ -131,7 +137,7 @@ function createDeckify({ configPath, mock = false, openDock = () => (mock ? new 
     }
     if (route === 'GET /api/config') {
       const config = readLayout();
-      json(res, 200, { ok: true, config, warning, mock });
+      json(res, 200, { ok: true, config, warning });
       warning = ''; // shown once
       return undefined;
     }
@@ -150,6 +156,7 @@ function createDeckify({ configPath, mock = false, openDock = () => (mock ? new 
       const jpeg = await readBody(req, 300000);
       if (jpeg.length < 4 || jpeg.readUInt16BE(0) !== 0xffd8 || jpeg.readUInt16BE(jpeg.length - 2) !== 0xffd9) throw httpError(400, 'A JPEG image is required');
       withDock((device) => device.setKey(Number(match[1]), jpeg));
+      status.blank = false;
       return json(res, 200, { ok: true });
     }
     throw httpError(404, 'Unknown endpoint');
@@ -167,13 +174,13 @@ function createDeckify({ configPath, mock = false, openDock = () => (mock ? new 
       server.listen(port, HOST, () => {
         try { brightness = readLayout().brightness; } catch { /* the page reports it */ }
         connect();
-        retryTimer = setInterval(connect, retryMs); // picks the dock up again after a replug
+        timers = [setInterval(connect, retryMs), setInterval(keepAlive, keepAliveMs)];
         resolve(server.address().port);
       });
     });
   }
   function stop() {
-    clearInterval(retryTimer);
+    timers.forEach(clearInterval);
     if (dock) dock.close();
     dock = null;
     return new Promise((resolve) => {
