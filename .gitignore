@@ -5,3 +5,11 @@ dock_layout*.json
 .DS_Store
 __MACOSX/
 coverage/
+
+# AI assistant files
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+.claude/
+.scratch/
+docs/agents/
