@@ -2,7 +2,8 @@
 
 const $ = (id) => document.getElementById(id);
 const COLS = 5;
-const ICON_SIZE = 112; // pixels on each physical key
+const ICON_SIZE = 96; // pixels visible on each physical key
+const SENT_SIZE = 112; // the dock crops this to the key; sending too few pixels leaves a gap
 const DEFAULT_BG = '#0d111b';
 const UNSENT_STORE = 'deckify-unsent';
 // The dock numbers its keys up each column from the bottom left. People read from the top left,
@@ -212,11 +213,18 @@ async function drawIcon(data = {}, size = ICON_SIZE) {
 }
 async function iconJpeg(data, rotation) {
   const upright = await drawIcon(data);
-  const canvas = makeCanvas(ICON_SIZE);
+  const canvas = makeCanvas(SENT_SIZE);
   const ctx = canvas.getContext('2d');
+  ctx.save();
   ctx.translate(ICON_SIZE / 2, ICON_SIZE / 2);
   ctx.rotate(rotation * Math.PI / 180);
   ctx.drawImage(upright, -ICON_SIZE / 2, -ICON_SIZE / 2);
+  ctx.restore();
+  // The dock shows the top left corner. Stretch the last column and row over the rest.
+  const extra = SENT_SIZE - ICON_SIZE;
+  ctx.imageSmoothingEnabled = false; // smoothing would fade the stretched edge to black
+  ctx.drawImage(canvas, ICON_SIZE - 1, 0, 1, ICON_SIZE, ICON_SIZE, 0, extra, ICON_SIZE);
+  ctx.drawImage(canvas, 0, ICON_SIZE - 1, SENT_SIZE, 1, 0, ICON_SIZE, SENT_SIZE, extra);
   const blob = await new Promise((resolve) => { canvas.toBlob(resolve, 'image/jpeg', .94); });
   if (!blob) throw new Error('The icon could not be encoded.');
   return blob;
@@ -447,7 +455,7 @@ async function loadLayout() {
 
 function buildDock() {
   let dragged = null;
-  const pixels = Math.round(ICON_SIZE * Math.max(1, Math.min(3, devicePixelRatio)));
+  const pixels = Math.round(SENT_SIZE * Math.max(1, Math.min(3, devicePixelRatio)));
   const clearDrag = () => { for (const { el } of tiles.values()) el.classList.remove('over', 'dragging'); };
   for (const key of ORDER) {
     const el = document.createElement('div');
