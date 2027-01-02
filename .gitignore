@@ -1,4 +1,5 @@
 node_modules/
+package-lock.json
 dock_layout*.json
 .*.tmp
 *.log
