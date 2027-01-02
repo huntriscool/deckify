@@ -1,5 +1,5 @@
 'use strict';
-// Shows the same local server and page as `npm start`, in a window of its own.
+// Starts the local server and shows its page in the Deckify window.
 const path = require('node:path');
 const { app, BrowserWindow, Menu, dialog } = require('electron');
 const { createDeckify } = require('./server');

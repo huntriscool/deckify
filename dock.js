@@ -9,7 +9,7 @@ function loadHID() {
   try {
     return require('node-hid')
   } catch (error) {
-    throw new Error('The USB driver (node-hid) could not be loaded. Run "npm install", then start Deckify again.', { cause: error })
+    throw new Error('The USB driver could not be loaded. Download and install Deckify again.', { cause: error })
   }
 }
 
@@ -89,7 +89,7 @@ class Dock {
   }
 }
 
-// Used with DOCK_MOCK=1 so the UI can be developed without the hardware.
+// Used by `npm run demo` so the UI can be developed without the hardware.
 class MockDock {
   constructor() {
     this.keyHandlers = []

@@ -1,6 +1,6 @@
 {
   "name": "deckify",
-  "version": "2.2.0",
+  "version": "3.0.0",
   "private": true,
   "description": "Local icon editor for the Kmart Anko 15-key Shortcut Dock",
   "license": "MIT",
@@ -9,11 +9,10 @@
   },
   "main": "desktop.js",
   "scripts": {
-    "start": "node server.js",
-    "demo": "node server.js --demo",
+    "start": "electron .",
+    "demo": "electron . --demo",
     "check": "node --check server.js && node --check desktop.js && node --check dock.js && node --check config.js && node --check public/icons.js && node --check public/app.js",
     "test": "node --test --test-timeout=10000",
-    "desktop": "electron .",
     "dist": "electron-builder"
   },
   "dependencies": {
