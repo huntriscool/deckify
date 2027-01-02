@@ -13,12 +13,10 @@
   <body>
     <header class="bar">
       <h1>Deckify</h1>
-      <p id="device" class="device" role="status">Connecting…</p>
       <div class="bar-actions" inert>
         <span id="saveStatus" class="quiet" role="status"></span>
-        <button id="undo" type="button" disabled>Undo</button>
-        <button id="redo" type="button" disabled>Redo</button>
-        <span class="divider"></span>
+        <button id="undo" type="button" class="icon" aria-label="Undo" title="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button>
+        <button id="redo" type="button" class="icon" aria-label="Redo" title="Redo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button>
         <button id="importLayout" type="button">Import</button>
         <button id="exportLayout" type="button">Export</button>
         <input id="importFile" type="file" accept="application/json,.json" hidden />
@@ -27,6 +25,7 @@
 
     <main inert>
       <section class="stage" aria-label="Dock">
+        <div class="cable unplugged"><p id="device" role="status">Connecting…</p></div>
         <div id="grid" class="dock" role="radiogroup" aria-label="Dock keys"></div>
 
         <div class="send">
@@ -37,62 +36,67 @@
         </div>
 
         <div class="settings">
-          <label for="brightness">Brightness</label>
-          <input id="brightness" type="range" min="0" max="100" />
-          <output id="brightnessValue" for="brightness"></output>
-          <label for="rotation">Icon rotation</label>
-          <select id="rotation" aria-describedby="rotationHelp">
-            <option value="0">None</option>
-            <option value="90">90° (default)</option>
-            <option value="180">180°</option>
-            <option value="270">270°</option>
-          </select>
-          <p id="rotationHelp" class="quiet">Change this only if icons look sideways on the dock.</p>
+          <div class="field">
+            <div class="label-row">
+              <label for="brightness">Brightness</label>
+              <output id="brightnessValue" for="brightness"></output>
+            </div>
+            <input id="brightness" type="range" min="0" max="100" />
+          </div>
+          <div class="field">
+            <label for="rotation">Icon rotation</label>
+            <select id="rotation" aria-describedby="rotationHelp">
+              <option value="0">None</option>
+              <option value="90">90° (default)</option>
+              <option value="180">180°</option>
+              <option value="270">270°</option>
+            </select>
+            <p id="rotationHelp" class="quiet">Only for icons that look sideways</p>
+          </div>
         </div>
       </section>
 
       <section class="inspector" aria-labelledby="keyTitle">
         <div class="inspector-head">
-          <h2 id="keyTitle">Key 1</h2>
-          <p id="keyPosition" class="quiet"></p>
-        </div>
-
-        <div class="group">
-          <h3>Image</h3>
-          <div class="row">
-            <button id="choose" type="button">Choose image</button>
-            <button id="removeImage" type="button">Remove</button>
-            <input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden />
+          <div class="preview">
+            <canvas id="preview" width="224" height="224" aria-hidden="true"></canvas>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 5h6"/><path d="M19 2v6"/><path d="M21 11.5V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h7.5"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/><circle cx="9" cy="9" r="2"/></svg>
           </div>
-          <p class="quiet" id="imageHelp">You can also drop or paste a PNG, JPG or WebP.</p>
-          <fieldset id="imageOptions">
-            <legend class="sr-only">Image options</legend>
-            <div class="segmented">
-              <label><input type="radio" name="fit" value="cover" /><span>Fill key</span></label>
-              <label><input type="radio" name="fit" value="contain" /><span>Fit whole image</span></label>
-            </div>
-            <div class="row">
-              <label class="check"><input id="flipH" type="checkbox" />Flip horizontally</label>
-              <label class="check"><input id="flipV" type="checkbox" />Flip vertically</label>
-            </div>
-          </fieldset>
+          <div>
+            <h2 id="keyTitle">Key 1</h2>
+            <p id="keyPosition" class="quiet"></p>
+            <button id="choose" type="button">Choose image</button>
+          </div>
+          <input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden />
         </div>
+        <p class="quiet">Or drop or paste a PNG, JPG or WebP</p>
 
-        <div class="group">
-          <label for="caption"><h3>Label</h3></label>
+        <div class="field">
+          <label for="caption">Label</label>
           <input id="caption" type="text" maxlength="12" autocomplete="off" spellcheck="false" aria-describedby="captionHelp" />
           <p id="captionHelp" class="quiet">Up to 12 characters</p>
         </div>
 
-        <div class="group">
-          <label for="background"><h3>Background</h3></label>
+        <div class="field">
+          <label for="background">Background</label>
           <div class="row">
             <input id="background" type="color" />
             <output id="backgroundValue" for="background" class="quiet"></output>
           </div>
         </div>
 
-        <div class="group row">
+        <fieldset id="imageOptions" class="field" hidden>
+          <legend>Image</legend>
+          <div class="segmented">
+            <label><input type="radio" name="fit" value="cover" /><span>Fill key</span></label>
+            <label><input type="radio" name="fit" value="contain" /><span>Fit whole image</span></label>
+          </div>
+          <label class="check"><input id="flipH" type="checkbox" />Flip horizontally</label>
+          <label class="check"><input id="flipV" type="checkbox" />Flip vertically</label>
+          <button id="removeImage" type="button">Remove image</button>
+        </fieldset>
+
+        <div class="key-actions">
           <button id="copyKey" type="button">Copy key</button>
           <button id="pasteKey" type="button" disabled>Paste key</button>
           <button id="clearKey" type="button">Clear key</button>

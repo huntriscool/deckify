@@ -11,7 +11,7 @@ const ORDER = [11, 12, 13, 14, 15, 6, 7, 8, 9, 10, 1, 2, 3, 4, 5];
 const numberOf = (key) => ORDER.indexOf(key) + 1;
 const positionOf = (key) => {
   const i = ORDER.indexOf(key);
-  return `${['Top', 'Middle', 'Bottom'][Math.floor(i / COLS)]} row, ${['1st', '2nd', '3rd', '4th', '5th'][i % COLS]} from left`;
+  return `Row ${Math.floor(i / COLS) + 1}, column ${i % COLS + 1}`;
 };
 
 /* Server */
@@ -243,6 +243,12 @@ async function drawTile(key) {
   if (!sameKey(data, cfg.keys[key])) return; // a newer edit is already being drawn
   tile.canvas.getContext('2d').drawImage(icon, 0, 0);
   tile.el.classList.toggle('filled', !sameKey(data, {}));
+  if (key === selected) showPreview();
+}
+function showPreview() {
+  const canvas = $('preview');
+  canvas.getContext('2d').drawImage(tiles.get(selected).canvas, 0, 0, canvas.width, canvas.height);
+  canvas.parentElement.classList.toggle('filled', !sameKey(cfg.keys[selected]));
 }
 function setValue(input, value) {
   if (input.value !== value) input.value = value; // reassigning would move the text cursor
@@ -252,8 +258,8 @@ function showInspector() {
   $('keyTitle').textContent = `Key ${numberOf(selected)}`;
   $('keyPosition').textContent = positionOf(selected);
   $('choose').textContent = data.image ? 'Replace image' : 'Choose image';
-  $('removeImage').disabled = !data.image;
-  $('imageOptions').disabled = !data.image;
+  $('imageOptions').hidden = !data.image;
+  showPreview();
   document.querySelector(`[name="fit"][value="${data.fit || 'cover'}"]`).checked = true;
   $('flipH').checked = !!data.flipH;
   $('flipV').checked = !!data.flipV;
@@ -264,6 +270,7 @@ function showInspector() {
   $('pasteKey').disabled = !clipboard;
   setValue($('brightness'), String(cfg.brightness));
   $('brightnessValue').textContent = `${cfg.brightness}%`;
+  $('grid').style.setProperty('--lit', .4 + .6 * cfg.brightness / 100); // never so dim that it cannot be edited
   setValue($('rotation'), String(cfg.rotation));
   $('undo').disabled = !past.length;
   $('redo').disabled = !future.length;
@@ -361,7 +368,7 @@ async function importLayout(file) {
 
 function setDevice(text, offline, detail = '') {
   $('device').textContent = text;
-  $('device').classList.toggle('offline', offline);
+  $('device').parentElement.classList.toggle('unplugged', offline);
   $('device').title = detail;
 }
 function subscribe() {
@@ -488,7 +495,7 @@ function wire() {
   pickFile($('importFile'), importLayout);
   $('choose').addEventListener('click', () => $('file').click());
   pickFile($('file'), (file) => addImage(file));
-  $('removeImage').addEventListener('click', () => editSelected({ image: '', fit: '', flipH: false, flipV: false }));
+  $('removeImage').addEventListener('click', () => { editSelected({ image: '', fit: '', flipH: false, flipV: false }); $('choose').focus(); });
   for (const radio of document.getElementsByName('fit')) radio.addEventListener('change', () => editSelected({ fit: radio.value }));
   $('flipH').addEventListener('change', () => editSelected({ flipH: $('flipH').checked }));
   $('flipV').addEventListener('change', () => editSelected({ flipV: $('flipV').checked }));
