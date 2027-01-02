@@ -1,10 +1,9 @@
 'use strict';
-// Deckify is a LOCAL desktop companion; no public network access or cloud service.
+// The local server behind the Deckify window; no public network access or cloud service.
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { exec } = require('node:child_process');
 const { Dock, MockDock } = require('./dock');
 const { loadConfig, writeConfig } = require('./config');
 
@@ -192,27 +191,4 @@ function createDeckify({ configPath, mock = false, openDock = () => (mock ? new 
   return { start, stop };
 }
 
-async function main() {
-  const port = Number(process.env.PORT) || 4310;
-  const mock = process.argv.includes('--demo') || process.env.DOCK_MOCK === '1';
-  const configPath = process.env.DECKIFY_CONFIG_PATH || path.join(__dirname, 'dock_layout.json');
-  const app = createDeckify({ configPath, mock });
-  try { await app.start(port); }
-  catch (error) {
-    console.error(error.code === 'EADDRINUSE' ? `Port ${port} is in use. Deckify may already be running at http://localhost:${port}/` : error.message);
-    process.exit(1);
-  }
-  const url = `http://localhost:${port}/`;
-  console.log(`Deckify is running at ${url}${mock ? ' (demo, no dock needed)' : ''}`);
-  console.log('Press Ctrl+C to stop.');
-  const stop = () => app.stop().then(() => process.exit(0));
-  process.on('SIGINT', stop);
-  process.on('SIGTERM', stop);
-  if (process.env.NO_OPEN !== '1') {
-    const opener = { win32: 'start ""', darwin: 'open' }[process.platform] || 'xdg-open';
-    exec(`${opener} "${url}"`, () => {});
-  }
-}
-
-if (require.main === module) main();
 module.exports = { createDeckify };

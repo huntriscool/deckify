@@ -157,7 +157,7 @@ test('failed connection attempts do not leak USB handles', async (t) => {
   assert.equal(usb.opened, usb.closed);
 });
 
-test('physical key presses reach the browser', async (t) => {
+test('physical key presses reach the page', async (t) => {
   const { events, usb } = await launch(t);
   const until = await events();
   await until(/event: status/);
@@ -168,7 +168,7 @@ test('physical key presses reach the browser', async (t) => {
   await until(/event: key\ndata: \{"key":1,"state":1\}/);
 });
 
-test('stopping works while a browser tab is still open', { timeout: 3000 }, async (t) => {
+test('stopping works while the page is still open', { timeout: 3000 }, async (t) => {
   const { events, stop, usb } = await launch(t);
   await (await events())(/event: status/);
   await stop();

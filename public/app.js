@@ -23,7 +23,7 @@ let token = document.querySelector('meta[name="token"]').content;
 async function request(url, options = {}) {
   let response;
   try { response = await fetch(url, { ...options, headers: { 'x-token': token, 'x-client': CLIENT } }); }
-  catch { throw new Error('Deckify is not running. Start it again in the terminal.'); }
+  catch { throw new Error('Deckify stopped responding. Close it and open it again.'); }
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(data.error || `Server error ${response.status}`);
   return data;
