@@ -5,9 +5,9 @@ const COLS = 5;
 const ICON_SIZE = 112; // pixels on each physical key
 const DEFAULT_BG = '#0d111b';
 const UNSENT_STORE = 'deckify-unsent';
-// The dock numbers its keys from the bottom row up. People read from the top left,
+// The dock numbers its keys up each column from the bottom left. People read from the top left,
 // so the interface shows positions 1-15 and only the dock sees hardware numbers.
-const ORDER = [11, 12, 13, 14, 15, 6, 7, 8, 9, 10, 1, 2, 3, 4, 5];
+const ORDER = [3, 6, 9, 12, 15, 2, 5, 8, 11, 14, 1, 4, 7, 10, 13];
 const numberOf = (key) => ORDER.indexOf(key) + 1;
 const positionOf = (key) => {
   const i = ORDER.indexOf(key);

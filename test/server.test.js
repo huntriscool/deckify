@@ -165,7 +165,7 @@ test('physical key presses reach the browser', async (t) => {
   report[9] = 0x01;
   report[10] = 1;
   usb.handlers.data(report);
-  await until(/event: key\ndata: \{"key":11,"state":1\}/);
+  await until(/event: key\ndata: \{"key":1,"state":1\}/);
 });
 
 test('stopping works while a browser tab is still open', { timeout: 3000 }, async (t) => {

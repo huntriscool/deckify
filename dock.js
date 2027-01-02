@@ -5,25 +5,6 @@ const PID = 0x1008
 const PKT = 1024
 const PREFIX = Buffer.from([0x43, 0x52, 0x54, 0x00, 0x00]) // "CRT\0\0"
 
-// hardware key code (input report byte 9) -> key number 1..15
-const KEY_MAP = {
-  0x01: 0x0b,
-  0x02: 0x0c,
-  0x03: 0x0d,
-  0x04: 0x0e,
-  0x05: 0x0f,
-  0x06: 0x06,
-  0x07: 0x07,
-  0x08: 0x08,
-  0x09: 0x09,
-  0x0a: 0x0a,
-  0x0b: 0x01,
-  0x0c: 0x02,
-  0x0d: 0x03,
-  0x0e: 0x04,
-  0x0f: 0x05,
-}
-
 function loadHID() {
   try {
     return require('node-hid')
@@ -47,8 +28,8 @@ class Dock {
     this.errorHandlers = []
     this.dev.on('data', (buf) => {
       if (buf.length > 10) {
-        const key = KEY_MAP[buf[9]]
-        if (key) this.keyHandlers.forEach((h) => h(key, buf[10]))
+        const key = buf[9] // same numbering as setKey; 0 means no key
+        if (key >= 1 && key <= 15) this.keyHandlers.forEach((h) => h(key, buf[10]))
       }
     })
     this.dev.on('error', (e) => this.errorHandlers.forEach((h) => h(e)))
