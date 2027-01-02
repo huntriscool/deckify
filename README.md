@@ -8,9 +8,9 @@ Deckify lets you customise the images displayed on the dock's 15 keys. It is **n
 
 ## Getting started
 
-Requires **Node.js 20 or newer**. Use the latest stable LTS release. Windows is the primary target; USB access on macOS and Linux is untested.
+Requires **Node.js 20 or newer**. Use the latest stable LTS release. Tested with a real dock on **Windows** and on a **Mac** with Apple silicon. Intel Macs and Linux are untested.
 
-1. Connect the Anko Shortcut Dock to the computer.
+1. Connect the Anko Shortcut Dock to the computer. If macOS asks whether to allow the accessory, choose **Allow**.
 2. **Close the official Shortcut Dock software**, including its background/tray process. Only one program can open the HID interface at a time.
 3. Download/unzip this project and open the `deckify` folder.
 4. Launch:
@@ -19,6 +19,8 @@ Requires **Node.js 20 or newer**. Use the latest stable LTS release. Windows is 
 npm install
 npm start
 ```
+
+   If npm says it blocked an install script for `node-hid`, you can ignore it on Windows and macOS.
 
 5. The UI opens at **http://localhost:4310**. Leave the terminal window open while using Deckify.
 
