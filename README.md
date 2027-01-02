@@ -35,7 +35,7 @@ Keys are numbered 1 to 15 from the top left, matching how you look at the dock. 
 - **Add a label** of up to 12 characters. With an image or icon it sits along the bottom; without one it fills the key.
 - **Rearrange keys** by dragging one onto another to swap them.
 - **Undo and redo** every change, including imports and dock settings.
-- **Import and export** layouts as `.json` files, with images included. To bring over a layout from the old browser version, import the `dock_layout.json` in its folder.
+- **Import and export** layouts as `.json` files, with images included. If you used Deckify before version 2.2.0, import the `dock_layout.json` from its old folder to keep your layout.
 
 When the dock connects, Deckify clears its built-in picture and sends your saved layout. After that, edits save on this computer automatically, but the dock changes only when you send them. An **amber dot** marks each key that is not on the dock yet. **Send changes** sends just those keys. **Send all 15** sends everything, including blank keys; use it whenever the dock and the preview disagree.
 
@@ -58,19 +58,11 @@ When the dock connects, Deckify clears its built-in picture and sends your saved
 | **Your saved layout could not be read** | Deckify starts empty and keeps the damaged file beside the original as `dock_layout.damaged-….json`. |
 | **The USB driver could not be loaded** | Download and install Deckify again. |
 
-## Development
+## Privacy
 
-You only need this to change Deckify itself. It requires Node.js 20 or newer.
-
-- `npm install`, then `npm start`, opens the app from source. `npm run demo` uses a pretend dock.
-- `npm test` runs the tests, which use a simulated USB device. `npm run check` checks syntax.
-- `npm run dist` builds the app for the computer you are on, into `dist/`.
-
-## Privacy and publishing
-
-- The window talks to the dock through a server inside the app, which listens on **127.0.0.1 only** and needs a token made fresh each run.
+- Deckify runs entirely on your computer. Other devices on your network cannot reach it.
 - No analytics, accounts, remote image uploads or cloud sync.
-- Images are embedded in `dock_layout.json`, which is **personal user data** and is excluded from published source packages via `.gitignore`.
+- Your layout, including its images, is saved only on your computer.
 - Exported `.json` layouts may contain personal images. Treat those backups as private unless you deliberately share them.
 
 Source code is under the MIT license. The built-in icons come from [Lucide](https://lucide.dev); their licence is in `public/icons.js`. App logos come from [Simple Icons](https://simpleicons.org) and are trademarks of their owners, who do not endorse Deckify.
