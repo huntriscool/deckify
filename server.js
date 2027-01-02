@@ -14,6 +14,7 @@ const KEEP_ALIVE_MS = 10000; // the interval the manufacturer's SDK uses
 const PUB = path.join(__dirname, 'public');
 const STATIC = {
   '/app.js': 'text/javascript; charset=utf-8',
+  '/icons.js': 'text/javascript; charset=utf-8',
   '/styles.css': 'text/css; charset=utf-8',
   '/favicon.svg': 'image/svg+xml',
 };

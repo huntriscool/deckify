@@ -11,7 +11,7 @@
   "scripts": {
     "start": "node server.js",
     "demo": "node server.js --demo",
-    "check": "node --check server.js && node --check dock.js && node --check config.js && node --check public/app.js",
+    "check": "node --check server.js && node --check dock.js && node --check config.js && node --check public/icons.js && node --check public/app.js",
     "test": "node --test --test-timeout=10000"
   },
   "dependencies": {
