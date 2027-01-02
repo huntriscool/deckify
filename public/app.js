@@ -2,7 +2,7 @@
 
 const $ = (id) => document.getElementById(id);
 const COLS = 5;
-const ICON_SIZE = 96; // pixels visible on each physical key
+const ICON_SIZE = 102; // pixels visible on each physical key, measured from a photo of the dock
 const SENT_SIZE = 112; // the dock crops this to the key; sending too few pixels leaves a gap
 const DEFAULT_BG = '#0d111b';
 const UNSENT_STORE = 'deckify-unsent';
