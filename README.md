@@ -8,7 +8,7 @@ Deckify lets you customise the images displayed on the dock's 15 keys. It is **n
 
 ## Getting started
 
-Requires **Node.js 20 or newer**. Use the latest stable LTS release. Tested with a real dock on **Windows** and on **Macs** with Apple silicon and Intel. Linux and the Windows desktop app are untested.
+Requires **Node.js 20 or newer**. Use the latest stable LTS release. Tested with a real dock on **Windows** and on **Macs** with Apple silicon and Intel. Linux is untested.
 
 1. Connect the Anko Shortcut Dock to the computer. If macOS asks whether to allow the accessory, choose **Allow**.
 2. **Close the official Shortcut Dock software**, including its background/tray process. Only one program can open the HID interface at a time.
