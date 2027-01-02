@@ -5,27 +5,12 @@ const PID = 0x1008
 const PKT = 1024
 const PREFIX = Buffer.from([0x43, 0x52, 0x54, 0x00, 0x00]) // "CRT\0\0"
 
-// hardware key code (input report byte 9) -> key number 1..15
-const KEY_MAP = {
-  0x01: 0x0b,
-  0x02: 0x0c,
-  0x03: 0x0d,
-  0x04: 0x0e,
-  0x05: 0x0f,
-  0x06: 0x06,
-  0x07: 0x07,
-  0x08: 0x08,
-  0x09: 0x09,
-  0x0a: 0x0a,
-  0x0b: 0x01,
-  0x0c: 0x02,
-  0x0d: 0x03,
-  0x0e: 0x04,
-  0x0f: 0x05,
-}
-
 function loadHID() {
-  return require('node-hid')
+  try {
+    return require('node-hid')
+  } catch (error) {
+    throw new Error('The USB driver (node-hid) could not be loaded. Run "npm install", then start Deckify again.', { cause: error })
+  }
 }
 
 class Dock {
@@ -35,7 +20,7 @@ class Dock {
     const infos = HID.devices(VID, PID).filter((d) => d.usagePage >= 0xff00)
     if (!infos.length) {
       throw new Error(
-        'Dock not found (0100:1008). Is it plugged in, and is the official app closed?'
+        'Dock not found. Check the USB cable and close the official Shortcut Dock software.'
       )
     }
     this.dev = new HID.HID(infos[0].path)
@@ -43,12 +28,11 @@ class Dock {
     this.errorHandlers = []
     this.dev.on('data', (buf) => {
       if (buf.length > 10) {
-        const key = KEY_MAP[buf[9]]
-        if (key) this.keyHandlers.forEach((h) => h(key, buf[10]))
+        const key = buf[9] // same numbering as setKey; 0 means no key
+        if (key >= 1 && key <= 15) this.keyHandlers.forEach((h) => h(key, buf[10]))
       }
     })
     this.dev.on('error', (e) => this.errorHandlers.forEach((h) => h(e)))
-    this.wake()
   }
 
   onKey(h) {
@@ -68,8 +52,16 @@ class Dock {
     this._write(Buffer.concat([PREFIX, Buffer.from(body)]))
   }
 
-  wake() {
+  // Same order as the manufacturer's SDK. Without the clear, the dock keeps
+  // showing its built-in picture over anything sent to the keys.
+  start(brightness) {
     this._cmd('DIS\0\0')
+    this.brightness(brightness)
+    this._cmd(Buffer.from('CLE\0\0\0\xff', 'latin1'))
+    this.refresh()
+  }
+  keepAlive() {
+    this._cmd('CONNECT')
   }
   refresh() {
     this._cmd('STP\0\0')
@@ -107,7 +99,10 @@ class MockDock {
     this.keyHandlers.push(h)
   }
   onError() {}
-  wake() {}
+  start(v) {
+    this.brightness(v)
+  }
+  keepAlive() {}
   brightness(v) {
     console.log('[mock] brightness', v)
   }
