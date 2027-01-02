@@ -2,7 +2,8 @@
 
 const $ = (id) => document.getElementById(id);
 const COLS = 5;
-const ICON_SIZE = 112; // pixels on each physical key
+const ICON_SIZE = 102; // pixels visible on each physical key, measured from a photo of the dock
+const SENT_SIZE = 112; // the dock crops this to the key; sending too few pixels leaves a gap
 const DEFAULT_BG = '#0d111b';
 const UNSENT_STORE = 'deckify-unsent';
 // The dock numbers its keys up each column from the bottom left. People read from the top left,
@@ -42,7 +43,7 @@ let sending = false;
 let clipboard = null;
 const onDock = new Map(); // key -> what the dock last received, or null when unknown
 
-const FIELDS = ['image', 'caption', 'background', 'fit', 'flipH', 'flipV'];
+const FIELDS = ['image', 'icon', 'caption', 'background', 'fit', 'flipH', 'flipV'];
 const sameKey = (a = {}, b = {}) => FIELDS.every((field) => a[field] === b[field]);
 const sameLayout = (a, b) => a.rotation === b.rotation && a.brightness === b.brightness && ORDER.every((key) => sameKey(a.keys[key], b.keys[key]));
 const isUnsent = (key) => {
@@ -54,6 +55,7 @@ const unsentKeys = () => ORDER.filter(isUnsent);
 function tidyKey(data) {
   const out = {};
   if (data.image) out.image = data.image;
+  else if (data.icon) out.icon = data.icon;
   if (data.caption) out.caption = data.caption;
   if (data.background && data.background !== DEFAULT_BG) out.background = data.background;
   if (data.fit === 'contain') out.fit = 'contain';
@@ -152,6 +154,7 @@ function inkFor(background) {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(background.slice(i, i + 2), 16));
   return r * .299 + g * .587 + b * .114 > 150 ? '#000' : '#fff';
 }
+const allIcons = new Map(Object.values(ICONS).flatMap(Object.entries));
 async function drawIcon(data = {}, size = ICON_SIZE) {
   const image = data.image ? await loadImage(data.image) : null;
   const canvas = makeCanvas(size);
@@ -170,6 +173,19 @@ async function drawIcon(data = {}, size = ICON_SIZE) {
     ctx.restore();
   }
   const caption = (data.caption || '').trim();
+  const icon = !image && allIcons.get(data.icon);
+  if (icon) {
+    const [, , path, brand] = icon;
+    const side = size * (caption ? .52 : .64);
+    ctx.save();
+    ctx.translate((size - side) / 2, caption ? size * .13 : (size - side) / 2);
+    ctx.scale(side / 24, side / 24);
+    ctx.fillStyle = ctx.strokeStyle = inkFor(background);
+    ctx.lineWidth = 2;
+    ctx.lineCap = ctx.lineJoin = 'round';
+    ctx[brand ? 'fill' : 'stroke'](new Path2D(path));
+    ctx.restore();
+  }
   if (caption) {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -181,6 +197,10 @@ async function drawIcon(data = {}, size = ICON_SIZE) {
       ctx.fillStyle = '#fff';
       setFont(size * .15);
       ctx.fillText(caption, size / 2, size - band / 2, size * .92);
+    } else if (icon) {
+      setFont(size * .15);
+      ctx.fillStyle = inkFor(background);
+      ctx.fillText(caption, size / 2, size * .82, size * .92);
     } else {
       // With no image the label is the icon: centre it, as large as fits.
       setFont(size * .3);
@@ -193,11 +213,18 @@ async function drawIcon(data = {}, size = ICON_SIZE) {
 }
 async function iconJpeg(data, rotation) {
   const upright = await drawIcon(data);
-  const canvas = makeCanvas(ICON_SIZE);
+  const canvas = makeCanvas(SENT_SIZE);
   const ctx = canvas.getContext('2d');
+  ctx.save();
   ctx.translate(ICON_SIZE / 2, ICON_SIZE / 2);
   ctx.rotate(rotation * Math.PI / 180);
   ctx.drawImage(upright, -ICON_SIZE / 2, -ICON_SIZE / 2);
+  ctx.restore();
+  // The dock shows the top left corner. Stretch the last column and row over the rest.
+  const extra = SENT_SIZE - ICON_SIZE;
+  ctx.imageSmoothingEnabled = false; // smoothing would fade the stretched edge to black
+  ctx.drawImage(canvas, ICON_SIZE - 1, 0, 1, ICON_SIZE, ICON_SIZE, 0, extra, ICON_SIZE);
+  ctx.drawImage(canvas, 0, ICON_SIZE - 1, SENT_SIZE, 1, 0, ICON_SIZE, SENT_SIZE, extra);
   const blob = await new Promise((resolve) => { canvas.toBlob(resolve, 'image/jpeg', .94); });
   if (!blob) throw new Error('The icon could not be encoded.');
   return blob;
@@ -259,6 +286,8 @@ function showInspector() {
   $('keyPosition').textContent = positionOf(selected);
   $('choose').textContent = data.image ? 'Replace image' : 'Choose image';
   $('imageOptions').hidden = !data.image;
+  $('removeImage').hidden = !data.image && !data.icon;
+  $('removeImage').textContent = data.image ? 'Remove image' : 'Remove icon';
   showPreview();
   document.querySelector(`[name="fit"][value="${data.fit || 'cover'}"]`).checked = true;
   $('flipH').checked = !!data.flipH;
@@ -308,6 +337,9 @@ async function addImage(file, key = selected) {
     editKeys({ [key]: { ...cfg.keys[key], image } });
   } catch (error) { notify(error.message, true); }
 }
+const NO_PICTURE = { image: '', icon: '', fit: '', flipH: false, flipV: false };
+// Typing a label or searching for an icon must not trigger shortcuts that act on the key.
+const inText = () => $('iconDialog').open || document.activeElement === $('caption');
 const swapKeys = (a, b) => editKeys({ [a]: cfg.keys[b] || {}, [b]: cfg.keys[a] || {} });
 
 function copyKey() {
@@ -389,7 +421,7 @@ function subscribe() {
     const { el } = tiles.get(key);
     el.classList.add('pressed');
     setTimeout(() => el.classList.remove('pressed'), 250);
-    if (document.activeElement !== $('caption')) select(key); // do not redirect typing to another key
+    if (!inText()) select(key); // do not redirect typing to another key
   });
   events.addEventListener('layout', (event) => {
     if (JSON.parse(event.data).from !== CLIENT && !dirty && !saving) loadLayout().catch(() => {});
@@ -423,7 +455,7 @@ async function loadLayout() {
 
 function buildDock() {
   let dragged = null;
-  const pixels = Math.round(ICON_SIZE * Math.max(1, Math.min(3, devicePixelRatio)));
+  const pixels = Math.round(SENT_SIZE * Math.max(1, Math.min(3, devicePixelRatio)));
   const clearDrag = () => { for (const { el } of tiles.values()) el.classList.remove('over', 'dragging'); };
   for (const key of ORDER) {
     const el = document.createElement('div');
@@ -480,6 +512,67 @@ function buildDock() {
     select(ORDER[target], true);
   });
 }
+function buildIconDialog() {
+  const svg = (path, brand) => {
+    const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    el.setAttribute('viewBox', '0 0 24 24');
+    el.setAttribute('aria-hidden', 'true');
+    el.classList.toggle('logo', !!brand);
+    el.append(document.createElementNS(el.namespaceURI, 'path'));
+    el.firstChild.setAttribute('d', path);
+    return el;
+  };
+  const dialog = $('iconDialog');
+  // A logo brings its brand colour, but never replaces a colour the user picked.
+  const pick = (icon, brand) => {
+    const { background = DEFAULT_BG, icon: old } = cfg.keys[selected] || {};
+    const chosen = background !== DEFAULT_BG && background !== allIcons.get(old)?.[3];
+    editSelected({ ...NO_PICTURE, icon, background: chosen ? background : brand || DEFAULT_BG });
+  };
+  const search = $('iconSearch');
+  const groups = Object.entries(ICONS).map(([title, icons]) => {
+    const section = document.createElement('section');
+    const heading = document.createElement('h3');
+    const grid = document.createElement('div');
+    heading.textContent = title;
+    const buttons = Object.entries(icons).map(([name, [label, words, path, brand]]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.append(svg(path, brand), label);
+      button.dataset.icon = name;
+      button.dataset.words = `${label} ${words} ${title}`.toLowerCase();
+      button.addEventListener('click', () => { pick(name, brand); dialog.close(); });
+      return button;
+    });
+    grid.append(...buttons);
+    section.append(heading, grid);
+    return { section, buttons };
+  });
+  $('iconList').append(...groups.map(({ section }) => section));
+  const filter = () => {
+    const words = search.value.toLowerCase().split(/\s+/);
+    let found = 0;
+    for (const { section, buttons } of groups) {
+      for (const button of buttons) button.hidden = !words.every((word) => button.dataset.words.includes(word));
+      const shown = buttons.filter((button) => !button.hidden).length;
+      section.hidden = !shown;
+      found += shown;
+    }
+    $('noIcons').textContent = found ? '' : 'No icons match that search';
+  };
+  search.addEventListener('input', filter);
+  search.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && search.value.trim()) $('iconList').querySelector('section:not([hidden]) button:not([hidden])')?.click();
+  });
+  $('closeIcons').addEventListener('click', () => dialog.close());
+  $('chooseIcon').addEventListener('click', () => {
+    search.value = '';
+    filter();
+    for (const { buttons } of groups) for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.icon === cfg.keys[selected]?.icon));
+    dialog.showModal();
+    $('iconList').scrollTop = 0;
+  });
+}
 function pickFile(input, action) {
   input.addEventListener('change', () => {
     const [file] = input.files;
@@ -488,6 +581,7 @@ function pickFile(input, action) {
   });
 }
 function wire() {
+  buildIconDialog();
   $('undo').addEventListener('click', undo);
   $('redo').addEventListener('click', redo);
   $('importLayout').addEventListener('click', () => $('importFile').click());
@@ -495,7 +589,7 @@ function wire() {
   pickFile($('importFile'), importLayout);
   $('choose').addEventListener('click', () => $('file').click());
   pickFile($('file'), (file) => addImage(file));
-  $('removeImage').addEventListener('click', () => { editSelected({ image: '', fit: '', flipH: false, flipV: false }); $('choose').focus(); });
+  $('removeImage').addEventListener('click', () => { editSelected(NO_PICTURE); $('choose').focus(); });
   for (const radio of document.getElementsByName('fit')) radio.addEventListener('change', () => editSelected({ fit: radio.value }));
   $('flipH').addEventListener('change', () => editSelected({ flipH: $('flipH').checked }));
   $('flipV').addEventListener('change', () => editSelected({ flipV: $('flipV').checked }));
@@ -510,12 +604,11 @@ function wire() {
   $('sendAll').addEventListener('click', () => sendKeys(ORDER));
 
   document.addEventListener('keydown', (event) => {
-    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || $('iconDialog').open) return;
     const name = event.key.toLowerCase();
     if (name === 'z') { event.preventDefault(); (event.shiftKey ? redo : undo)(); }
     if (name === 'y') { event.preventDefault(); redo(); }
   });
-  const inText = () => document.activeElement === $('caption');
   document.addEventListener('copy', (event) => {
     if (inText() || !getSelection().isCollapsed) return;
     event.preventDefault();

@@ -8,9 +8,9 @@ Deckify lets you customise the images displayed on the dock's 15 keys. It is **n
 
 ## Getting started
 
-Requires **Node.js 20 or newer**. Use the latest stable LTS release. Windows is the primary target; USB access on macOS and Linux is untested.
+Requires **Node.js 20 or newer**. Use the latest stable LTS release. Tested with a real dock on **Windows** and on a **Mac** with Apple silicon. Intel Macs and Linux are untested.
 
-1. Connect the Anko Shortcut Dock to the computer.
+1. Connect the Anko Shortcut Dock to the computer. If macOS asks whether to allow the accessory, choose **Allow**.
 2. **Close the official Shortcut Dock software**, including its background/tray process. Only one program can open the HID interface at a time.
 3. Download/unzip this project and open the `deckify` folder.
 4. Launch:
@@ -19,6 +19,8 @@ Requires **Node.js 20 or newer**. Use the latest stable LTS release. Windows is 
 npm install
 npm start
 ```
+
+   If npm says it blocked an install script for `node-hid`, you can ignore it on Windows and macOS.
 
 5. The UI opens at **http://localhost:4310**. Leave the terminal window open while using Deckify.
 
@@ -31,7 +33,8 @@ Want to try it **without a dock or any npm install**? Run `npm run demo`, which 
 Keys are numbered 1 to 15 from the top left, matching how you look at the dock. Select a key on screen, or press it on the dock.
 
 - **Add an image** (PNG, JPG or WebP) by choosing, dropping or pasting it. Fill the key or fit the whole image, and flip it if needed.
-- **Add a label** of up to 12 characters. With an image it sits along the bottom; without one it fills the key.
+- **Or choose an icon** or app logo from the built-in set. It turns black or white to suit the background colour you pick.
+- **Add a label** of up to 12 characters. With an image or icon it sits along the bottom; without one it fills the key.
 - **Rearrange keys** by dragging one onto another to swap them.
 - **Undo and redo** every change, including imports and dock settings.
 - **Import and export** layouts as `.json` files, with images included.
@@ -71,4 +74,4 @@ When the dock connects, Deckify clears its built-in picture and sends your saved
 - Exported `.json` layouts may contain personal images. Treat those backups as private unless you deliberately share them.
 - This is a **locally hosted companion app, not a static website**. Hosting only `public/` on a web host will not provide USB access.
 
-Source code is under the MIT license.
+Source code is under the MIT license. The built-in icons come from [Lucide](https://lucide.dev); their licence is in `public/icons.js`. App logos come from [Simple Icons](https://simpleicons.org) and are trademarks of their owners, who do not endorse Deckify.

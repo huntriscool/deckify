@@ -18,7 +18,7 @@ test('a missing layout loads as an empty one', (t) => {
 
 test('a saved layout survives a round trip', (t) => {
   const file = tempFile(t);
-  const layout = { rotation: 180, brightness: 5, keys: { 1: { image: 'data:image/png;base64,AAAA', caption: 'Mail', flipH: true, background: '#ffffff', fit: 'contain' }, 15: { caption: 'x' } } };
+  const layout = { rotation: 180, brightness: 5, keys: { 1: { image: 'data:image/png;base64,AAAA', caption: 'Mail', flipH: true, background: '#ffffff', fit: 'contain' }, 2: { icon: 'mic-off', caption: 'Mute' }, 15: { caption: 'x' } } };
   writeConfig(file, layout);
   assert.deepEqual(loadConfig(file).config, layout);
 });
@@ -35,7 +35,7 @@ test('a damaged layout is kept aside instead of blocking the app', (t) => {
 });
 
 test('invalid layouts are rejected', () => {
-  for (const bad of [null, [], { rotation: 45 }, { brightness: 101 }, { keys: { 16: {} } }, { keys: { 1: { image: 'https://example.com/a.png' } } }, { keys: { 1: { image: 'data:image/svg+xml;base64,AAAA' } } }, { keys: { 1: { caption: 'x'.repeat(13) } } }, { keys: { 1: { background: 'red' } } }]) {
+  for (const bad of [null, [], { rotation: 45 }, { brightness: 101 }, { keys: { 16: {} } }, { keys: { 1: { image: 'https://example.com/a.png' } } }, { keys: { 1: { image: 'data:image/svg+xml;base64,AAAA' } } }, { keys: { 1: { icon: '<svg>' } } }, { keys: { 1: { caption: 'x'.repeat(13) } } }, { keys: { 1: { background: 'red' } } }]) {
     assert.throws(() => normalizeConfig(bad), { statusCode: 400 });
   }
 });

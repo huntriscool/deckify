@@ -28,6 +28,8 @@ function normalizeConfig(input) {
     if (typeof image !== 'string' || image.length > MAX_ICON_CHARS || (image && !IMAGE_PREFIX.test(image))) {
       throw new LayoutError(`Invalid image for key ${id}`);
     }
+    const icon = value.icon ?? '';
+    if (typeof icon !== 'string' || !/^[a-z0-9-]{0,40}$/.test(icon)) throw new LayoutError(`Invalid icon for key ${id}`);
     const caption = value.caption ?? '';
     const background = value.background ?? '#0d111b';
     const fit = value.fit ?? 'cover';
@@ -36,7 +38,7 @@ function normalizeConfig(input) {
     if (typeof caption !== 'string' || caption.length > 12) throw new LayoutError(`Caption on key ${id} must be 12 characters or fewer`);
     if (typeof value.flipH !== 'undefined' && typeof value.flipH !== 'boolean') throw new LayoutError(`Invalid horizontal flip for key ${id}`);
     if (typeof value.flipV !== 'undefined' && typeof value.flipV !== 'boolean') throw new LayoutError(`Invalid vertical flip for key ${id}`);
-    keys[id] = { ...(image ? { image } : {}), ...(caption ? { caption } : {}), ...(value.flipH ? { flipH: true } : {}), ...(value.flipV ? { flipV: true } : {}), ...(background !== '#0d111b' ? { background } : {}), ...(fit !== 'cover' ? { fit } : {}) };
+    keys[id] = { ...(image ? { image } : icon ? { icon } : {}), ...(caption ? { caption } : {}), ...(value.flipH ? { flipH: true } : {}), ...(value.flipV ? { flipV: true } : {}), ...(background !== '#0d111b' ? { background } : {}), ...(fit !== 'cover' ? { fit } : {}) };
   }
   // Hardware key numbering is fixed, so layout data is not allowed to redefine it.
   return { rotation, brightness, keys };

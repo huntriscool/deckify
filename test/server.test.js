@@ -64,7 +64,7 @@ test('API calls without the session token are refused', async (t) => {
 
 test('only listed files are served', async (t) => {
   const { base } = await launch(t);
-  assert.equal((await fetch(`${base}/app.js`)).status, 200);
+  for (const file of ['app.js', 'icons.js']) assert.equal((await fetch(`${base}/${file}`)).status, 200);
   assert.equal((await fetch(`${base}/..%2fserver.js`)).status, 404);
   assert.equal((await fetch(`${base}/dock_layout.json`)).status, 404);
 });
