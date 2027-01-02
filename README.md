@@ -4,7 +4,7 @@
 
 _Deckify is an independent, unofficial companion project and is not affiliated with or endorsed by Kmart or Anko._
 
-Deckify lets you customise the images displayed on the dock's 15 keys. It is **not** a shortcut/action programming tool: image customisation does not change what the physical keys do. The UI runs in your browser, while a local Node.js process talks to the dock using USB HID. No account or cloud connection is required.
+Deckify lets you customise the images displayed on the dock's 15 keys. It is **not** a shortcut/action programming tool: image customisation does not change what the physical keys do. It runs as a desktop app or in your browser, while a local process talks to the dock using USB HID. No account or cloud connection is required.
 
 ## Getting started
 
@@ -16,13 +16,28 @@ Requires **Node.js 20 or newer**. Use the latest stable LTS release. Tested with
 4. Launch:
 
 ```bash
-npm install
+npm install --omit=dev
 npm start
 ```
 
    If npm says it blocked an install script for `node-hid`, you can ignore it on Windows and macOS.
 
 5. The UI opens at **http://localhost:4310**. Leave the terminal window open while using Deckify.
+
+### Desktop app
+
+The desktop app is the same editor in its own window, and needs no Node.js or terminal once built. To build it for the computer you are on:
+
+```bash
+npm install
+npm run dist
+```
+
+The app appears in `dist/`: a `.dmg` on a Mac, an installer on Windows. `npm run desktop` opens it without building.
+
+- The app is not signed with a paid certificate, so a downloaded copy gets a warning the first time. On a Mac, allow it in **System Settings > Privacy & Security**. On Windows, choose **More info**, then **Run anyway**.
+- It keeps its own layout, separate from the browser version. Use **Export** and **Import** to move one across.
+- Run only one version at a time, because they would compete for the dock.
 
 Want to try it **without a dock or any npm install**? Run `npm run demo`, which sends icons to a pretend dock.
 
@@ -63,7 +78,7 @@ When the dock connects, Deckify clears its built-in picture and sends your saved
 
 ## Development
 
-`npm test` runs the tests, which use a simulated USB device. `npm run check` checks syntax. The only dependency is `node-hid`.
+`npm test` runs the tests, which use a simulated USB device. `npm run check` checks syntax. The only runtime dependency is `node-hid`. Electron and electron-builder are used only to build the desktop app, and `desktop.js` is the only file specific to it.
 
 ## Privacy and publishing
 

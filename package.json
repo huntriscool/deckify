@@ -7,14 +7,63 @@
   "engines": {
     "node": ">=20"
   },
-  "main": "server.js",
+  "main": "desktop.js",
   "scripts": {
     "start": "node server.js",
     "demo": "node server.js --demo",
-    "check": "node --check server.js && node --check dock.js && node --check config.js && node --check public/icons.js && node --check public/app.js",
-    "test": "node --test --test-timeout=10000"
+    "check": "node --check server.js && node --check desktop.js && node --check dock.js && node --check config.js && node --check public/icons.js && node --check public/app.js",
+    "test": "node --test --test-timeout=10000",
+    "desktop": "electron .",
+    "dist": "electron-builder"
   },
   "dependencies": {
     "node-hid": "^3.5.0"
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  },
+  "author": "huntriscool",
+  "build": {
+    "appId": "com.huntriscool.deckify",
+    "productName": "Deckify",
+    "npmRebuild": false,
+    "files": [
+      "desktop.js",
+      "server.js",
+      "dock.js",
+      "config.js",
+      "public",
+      "!node_modules/node-hid/{hidapi,src,build}",
+      "!node_modules/node-hid/prebuilds/*linux*"
+    ],
+    "electronLanguages": [
+      "en",
+      "en-US"
+    ],
+    "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
+    "mac": {
+      "category": "public.app-category.utilities",
+      "identity": "-",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ]
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    }
   }
 }
